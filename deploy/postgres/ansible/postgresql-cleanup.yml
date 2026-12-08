@@ -12,8 +12,9 @@
     postgres_device: "{{ storage_device | default('/dev/nvme2n1') }}"
     postgres_mount: "{{ mount_point | default('/srv/postgres') }}"
     postgres_data_dir: "{{ postgres_mount }}/postgresql/{{ postgres_version }}/main"
-    postgres_old_dir: "/var/lib/postgresql/{{ postgres_version }}/main"
-    postgres_config_dir: "/etc/postgresql/{{ postgres_version }}/main"
+    postgres_config_dir: "{% if ansible_os_family == 'Debian' %}/etc/postgresql/{{ postgres_version }}/main{% else %}/var/lib/pgsql/{{ postgres_version }}/data{% endif %}"
+    postgres_service_name: "{% if ansible_os_family == 'Debian' %}postgresql{% else %}postgresql-{{ postgres_version }}{% endif %}"
+    postgres_state_dir: "{% if ansible_os_family == 'Debian' %}/var/lib/postgresql{% else %}/var/lib/pgsql{% endif %}"
     
   tasks:
     - name: Display cleanup summary
@@ -34,13 +35,13 @@
     # Stop PostgreSQL Service
     - name: Stop PostgreSQL service
       systemd:
-        name: postgresql
+        name: "{{ postgres_service_name }}"
         state: stopped
       ignore_errors: yes
       
     - name: Disable PostgreSQL service
       systemd:
-        name: postgresql
+        name: "{{ postgres_service_name }}"
         enabled: no
       ignore_errors: yes
 
@@ -69,7 +70,7 @@
       ignore_errors: yes
 
     # Remove PostgreSQL completely
-    - name: Remove PostgreSQL packages
+    - name: Remove PostgreSQL packages (Ubuntu/Debian)
       apt:
         name:
           - postgresql-{{ postgres_version }}
@@ -78,8 +79,9 @@
         state: absent
         purge: yes
         autoremove: yes
+      when: ansible_os_family == "Debian"
         
-    - name: Remove PostgreSQL common packages
+    - name: Remove PostgreSQL common packages (Ubuntu/Debian)
       apt:
         name:
           - postgresql-common
@@ -87,6 +89,27 @@
         state: absent
         purge: yes
         autoremove: yes
+      when: ansible_os_family == "Debian"
+      ignore_errors: yes
+
+    - name: Remove PostgreSQL packages and repository (CentOS/RHEL)
+      yum:
+        name:
+          - postgresql{{ postgres_version }}-server
+          - postgresql{{ postgres_version }}-contrib
+          - postgresql{{ postgres_version }}
+          - postgresql{{ postgres_version }}-libs
+          - pgdg-redhat-repo
+        state: absent
+      when: ansible_os_family == "RedHat"
+
+    - name: Remove PostgreSQL SELinux rules (CentOS/RHEL)
+      shell: |
+        semanage fcontext -d "{{ postgres_mount }}/postgresql(/.*)?"
+        semanage port -d -t postgresql_port_t -p tcp {{ postgres_port }}
+      when:
+        - ansible_os_family == "RedHat"
+        - ansible_selinux.status | default("disabled") == "enabled"
       ignore_errors: yes
 
     # Remove PostgreSQL APT repository
@@ -94,12 +117,14 @@
       apt_key:
         url: https://www.postgresql.org/media/keys/ACCC4CF8.asc
         state: absent
+      when: ansible_os_family == "Debian"
       ignore_errors: yes
         
     - name: Remove PostgreSQL APT repository
       apt_repository:
         repo: "deb http://apt.postgresql.org/pub/repos/apt {{ ansible_distribution_release }}-pgdg main"
         state: absent
+      when: ansible_os_family == "Debian"
       ignore_errors: yes
 
     # Clean up directories and files
@@ -115,7 +140,7 @@
         
     - name: Remove PostgreSQL lib directory
       file:
-        path: /var/lib/postgresql
+        path: "{{ postgres_state_dir }}"
         state: absent
         
     - name: Remove custom data directory
@@ -174,10 +199,12 @@
     # Clean up any remaining packages
     - name: Remove orphaned packages
       shell: apt autoremove -y
+      when: ansible_os_family == "Debian"
       ignore_errors: yes
       
     - name: Clean package cache
       shell: apt autoclean
+      when: ansible_os_family == "Debian"
       ignore_errors: yes
 
     # Restore original pg_hba.conf backup if exists
@@ -192,7 +219,7 @@
       shell: |
         echo "=== PostgreSQL Cleanup Verification ==="
         echo "PostgreSQL packages:"
-        dpkg -l | grep postgresql || echo "No PostgreSQL packages found"
+        { dpkg -l 2>/dev/null || rpm -qa; } | grep postgresql || echo "No PostgreSQL packages found"
         echo ""
         echo "PostgreSQL processes:"
         ps aux | grep postgres | grep -v grep || echo "No PostgreSQL processes running"

@@ -110,7 +110,7 @@ kubectl apply -f /tmp/postgresql-secrets/postgres-setup-config.yml
 
 ### Server Requirements
 
-- [ ] Ubuntu 20.04+ server
+- [ ] Ubuntu 20.04+ server, or RHEL/CentOS/Rocky 8 or 9 (open the PostgreSQL port in firewalld if it is running)
 - [ ] 4GB+ RAM (8GB+ recommended)
 - [ ] Dedicated storage device (e.g., `/dev/nvme2n1`)
 - [ ] SSH key-based access configured

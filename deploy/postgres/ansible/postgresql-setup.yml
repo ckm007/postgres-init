@@ -16,6 +16,8 @@
     postgres_config_dir: "{% if ansible_os_family == 'Debian' %}/etc/postgresql/{{ postgres_version }}/main{% else %}/var/lib/pgsql/{{ postgres_version }}/data{% endif %}"
     postgres_bin_dir: "{% if ansible_os_family == 'Debian' %}/usr/lib/postgresql/{{ postgres_version }}/bin{% else %}/usr/pgsql-{{ postgres_version }}/bin{% endif %}"
     postgres_service_name: "{% if ansible_os_family == 'Debian' %}postgresql{% else %}postgresql-{{ postgres_version }}{% endif %}"
+    # Home directory of the postgres OS user; holds the stored password files
+    postgres_state_dir: "{% if ansible_os_family == 'Debian' %}/var/lib/postgresql{% else %}/var/lib/pgsql{% endif %}"
     postgres_network_cidr: "{{ network_cidr | default('10.0.0.0/8') }}"
     postgres_namespace: "{{ kubernetes_namespace | default('postgres') }}"
     postgres_secret_name: "{{ secret_name | default('postgres-postgresql') }}"
@@ -62,9 +64,9 @@
       
     - name: Try to read existing encrypted password from stored file
       shell: |
-        if [ -f /var/lib/postgresql/.postgres_password_enc ] && [ -f /var/lib/postgresql/.postgres_encryption_key ]; then
-          ENCRYPTION_KEY=$(cat /var/lib/postgresql/.postgres_encryption_key)
-          openssl enc -aes-256-cbc -d -salt -pbkdf2 -pass pass:"$ENCRYPTION_KEY" -in /var/lib/postgresql/.postgres_password_enc 2>/dev/null
+        if [ -f {{ postgres_state_dir }}/.postgres_password_enc ] && [ -f {{ postgres_state_dir }}/.postgres_encryption_key ]; then
+          ENCRYPTION_KEY=$(cat {{ postgres_state_dir }}/.postgres_encryption_key)
+          openssl enc -aes-256-cbc -d -salt -pbkdf2 -pass pass:"$ENCRYPTION_KEY" -in {{ postgres_state_dir }}/.postgres_password_enc 2>/dev/null
         else
           exit 1
         fi
@@ -183,13 +185,21 @@
         disable_gpg_check: yes
       when: ansible_os_family == "RedHat"
     
+    # The distribution's own postgresql module hides the PGDG packages on EL8/EL9
+    - name: Disable built-in PostgreSQL module (CentOS/RHEL 8 and 9)
+      command: dnf -qy module disable postgresql
+      changed_when: false
+      when:
+        - ansible_os_family == "RedHat"
+        - ansible_distribution_major_version in ["8", "9"]
+
     - name: Install required packages (CentOS/RHEL)
       yum:
         name:
           - postgresql{{ postgres_version }}-server
           - postgresql{{ postgres_version }}
-          - python3-bcrypt
           - python3-psycopg2
+          - policycoreutils-python-utils
           - wget
           - ca-certificates
         state: present
@@ -231,23 +241,22 @@
     # Initialize PostgreSQL on CentOS/RHEL (required step)
     - name: Initialize PostgreSQL database (CentOS/RHEL only)
       command: "/usr/pgsql-{{ postgres_version }}/bin/postgresql-{{ postgres_version }}-setup initdb"
+      args:
+        creates: "{{ postgres_config_dir }}/PG_VERSION"
       when: 
         - ansible_os_family == "RedHat"
       become: yes
-      register: postgres_init_result
-      failed_when: false
-      changed_when: postgres_init_result.rc == 0
       
     # Generate encryption key AFTER PostgreSQL installation (so postgres user and directories exist)
     - name: Generate or retrieve encryption key for password storage
       shell: |
-        if [ ! -f /var/lib/postgresql/.postgres_encryption_key ]; then
+        if [ ! -f {{ postgres_state_dir }}/.postgres_encryption_key ]; then
           # Generate a secure random key for encryption
-          openssl rand -base64 32 > /var/lib/postgresql/.postgres_encryption_key
-          chmod 600 /var/lib/postgresql/.postgres_encryption_key
-          chown postgres:postgres /var/lib/postgresql/.postgres_encryption_key
+          openssl rand -base64 32 > {{ postgres_state_dir }}/.postgres_encryption_key
+          chmod 600 {{ postgres_state_dir }}/.postgres_encryption_key
+          chown postgres:postgres {{ postgres_state_dir }}/.postgres_encryption_key
         fi
-        cat /var/lib/postgresql/.postgres_encryption_key
+        cat {{ postgres_state_dir }}/.postgres_encryption_key
       register: encryption_key
       no_log: true
         
@@ -256,7 +265,7 @@
     - name: Store password securely for future runs (after PostgreSQL installation)
       shell: |
         umask 077
-        openssl enc -aes-256-cbc -salt -pbkdf2 -pass file:/var/lib/postgresql/.postgres_encryption_key -out /var/lib/postgresql/.postgres_password_enc
+        openssl enc -aes-256-cbc -salt -pbkdf2 -pass file:{{ postgres_state_dir }}/.postgres_encryption_key -out {{ postgres_state_dir }}/.postgres_password_enc
       args:
         stdin: "{{ postgres_password }}"
       no_log: true
@@ -265,7 +274,7 @@
     - name: Store password hash
       copy:
         content: "{{ (postgres_password ~ '\n') | hash('sha256') }}\n"
-        dest: "/var/lib/postgresql/.postgres_password_hash"
+        dest: "{{ postgres_state_dir }}/.postgres_password_hash"
         owner: postgres
         group: postgres
         mode: '0600'
@@ -273,14 +282,14 @@
 
     - name: Set ownership of stored password
       file:
-        path: "/var/lib/postgresql/.postgres_password_enc"
+        path: "{{ postgres_state_dir }}/.postgres_password_enc"
         owner: postgres
         group: postgres
         mode: '0600'
 
     - name: Stop PostgreSQL for data migration
       systemd:
-        name: postgresql
+        name: "{{ postgres_service_name }}"
         state: stopped
         
     # Data Migration
@@ -362,10 +371,24 @@
         backup: yes
       notify: restart postgresql
       
+    # SELinux blocks a non-default data directory or port unless both are labelled
+    - name: Allow PostgreSQL data directory and port in SELinux (CentOS/RHEL)
+      shell: |
+        set -e
+        semanage fcontext -a -t postgresql_db_t "{{ postgres_mount }}/postgresql(/.*)?" 2>/dev/null ||
+          semanage fcontext -m -t postgresql_db_t "{{ postgres_mount }}/postgresql(/.*)?"
+        restorecon -R "{{ postgres_mount }}"
+        semanage port -a -t postgresql_port_t -p tcp {{ postgres_port }} 2>/dev/null ||
+          semanage port -m -t postgresql_port_t -p tcp {{ postgres_port }}
+      changed_when: false
+      when:
+        - ansible_os_family == "RedHat"
+        - ansible_selinux.status | default("disabled") == "enabled"
+
     # Start Service
     - name: Start and enable PostgreSQL
       systemd:
-        name: postgresql
+        name: "{{ postgres_service_name }}"
         state: started
         enabled: yes
         
@@ -571,7 +594,7 @@
           - Data Directory: {{ postgres_data_dir }}
           - Mount Point: {{ postgres_mount }}
           - Password: {{ 'REUSED EXISTING' if existing_password_test.rc == 0 else 'NEWLY GENERATED' }}
-          - Password Storage: /var/lib/postgresql/.postgres_password_enc (AES-256-CBC encrypted)
+          - Password Storage: {{ postgres_state_dir }}/.postgres_password_enc (AES-256-CBC encrypted)
           - Connection Test: {{ 'PASSED' if pg_test is succeeded else 'FAILED' }}
           
           Kubernetes Files Generated:
@@ -596,10 +619,10 @@
           3. Password will be reused on subsequent playbook runs
           
           Note: Password is securely encrypted with a randomly generated key stored at:
-          /var/lib/postgresql/.postgres_encryption_key
+          {{ postgres_state_dir }}/.postgres_encryption_key
           
   handlers:
     - name: restart postgresql
       systemd:
-        name: postgresql
+        name: "{{ postgres_service_name }}"
         state: restarted

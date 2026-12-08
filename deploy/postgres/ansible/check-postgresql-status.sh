@@ -33,7 +33,7 @@ echo -e "${YELLOW}=== PostgreSQL Installation Status ===${NC}"
 
 # Check PostgreSQL packages
 echo "PostgreSQL Packages:"
-ansible "$TARGET_GROUP" -i "$INVENTORY_FILE" -m shell -a 'dpkg -l | grep postgresql' 2>/dev/null || echo "No PostgreSQL packages found"
+ansible "$TARGET_GROUP" -i "$INVENTORY_FILE" -m shell -a '{ dpkg -l 2>/dev/null || rpm -qa; } | grep postgresql' 2>/dev/null || echo "No PostgreSQL packages found"
 
 echo ""
 echo "PostgreSQL Processes:"
@@ -41,7 +41,7 @@ ansible "$TARGET_GROUP" -i "$INVENTORY_FILE" -m shell -a 'ps aux | grep postgres
 
 echo ""
 echo "PostgreSQL Service Status:"
-ansible "$TARGET_GROUP" -i "$INVENTORY_FILE" -m shell -a 'systemctl is-active postgresql' 2>/dev/null || echo "PostgreSQL service not active"
+ansible "$TARGET_GROUP" -i "$INVENTORY_FILE" -m shell -a 'systemctl list-units --no-legend --state=active "postgresql*" | grep postgresql' 2>/dev/null || echo "PostgreSQL service not active"
 
 echo ""
 echo -e "${YELLOW}=== Storage and Mount Points ===${NC}"
@@ -69,7 +69,7 @@ echo ""
 echo -e "${YELLOW}=== Configuration Files ===${NC}"
 
 # Check configuration directories
-for config_dir in "/etc/postgresql" "/var/lib/postgresql"; do
+for config_dir in "/etc/postgresql" "/var/lib/postgresql" "/var/lib/pgsql"; do
     echo "Directory $config_dir:"
     ansible "$TARGET_GROUP" -i "$INVENTORY_FILE" -m shell -a "ls -la '$config_dir' 2>/dev/null || echo 'Directory not found'" 2>/dev/null
 done
@@ -104,13 +104,13 @@ echo "=== PostgreSQL Environment Summary ==="
 echo "Hostname: $(hostname)"
 echo "Date: $(date)"
 echo ""
-echo "PostgreSQL packages: $(dpkg -l | grep postgresql | wc -l) found"
+echo "PostgreSQL packages: $({ dpkg -l 2>/dev/null || rpm -qa; } | grep postgresql | wc -l) found"
 echo "PostgreSQL processes: $(ps aux | grep postgres | grep -v grep | wc -l) running"
 echo "PostgreSQL config dirs: $(find /etc -name "*postgresql*" -type d 2>/dev/null | wc -l) found"
 echo "PostgreSQL data dirs: $(find /var/lib -name "*postgresql*" -type d 2>/dev/null | wc -l) found"
 echo "Relevant mount points: $(mount | grep -E "(srv|data|postgresql)" | wc -l) found"
 echo ""
-if systemctl is-active postgresql >/dev/null 2>&1; then
+if systemctl list-units --no-legend --state=active "postgresql*" | grep -q postgresql; then
     echo "PostgreSQL service: ACTIVE"
 else
     echo "PostgreSQL service: INACTIVE"
