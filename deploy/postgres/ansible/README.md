@@ -71,7 +71,7 @@ postgres-vm ansible_host=10.0.2.176 ansible_user=mosipuser ansible_ssh_private_k
 
 ### Kubernetes Integration
 After deployment, Kubernetes files are generated in `/tmp/postgresql-secrets/`:
-- `postgres-postgresql.yml` - Secret with credentials
+- `<secret-name>.yml` - Secret with credentials (`postgres-postgresql.yml` unless you pass `--secret-name`)
 - `postgres-setup-config.yml` - ConfigMap with connection details
 - `DEPLOYMENT_INSTRUCTIONS.md` - Deployment guide
 
@@ -80,7 +80,7 @@ After deployment, Kubernetes files are generated in `/tmp/postgresql-secrets/`:
 # Create the postgres namespace
 kubectl create ns postgres
 
-# Apply the generated YAML files
+# Apply the generated YAML files (use your own file name if you passed --secret-name)
 kubectl apply -f /tmp/postgresql-secrets/postgres-postgresql.yml
 kubectl apply -f /tmp/postgresql-secrets/postgres-setup-config.yml
 ```

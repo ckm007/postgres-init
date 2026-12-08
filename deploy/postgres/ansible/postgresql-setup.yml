@@ -251,19 +251,33 @@
       register: encryption_key
       no_log: true
         
+    # The password goes in on stdin: templating it into a shell string lets the shell
+    # expand any "$" it contains, so a different password would be stored.
     - name: Store password securely for future runs (after PostgreSQL installation)
       shell: |
-        # Create encrypted password file using secure encryption key
-        echo "{{ postgres_password }}" | openssl enc -aes-256-cbc -salt -pbkdf2 -pass pass:"{{ encryption_key.stdout }}" -out /var/lib/postgresql/.postgres_password_enc
-        chmod 600 /var/lib/postgresql/.postgres_password_enc
-        chown postgres:postgres /var/lib/postgresql/.postgres_password_enc
-        # Also store a hash for verification
-        echo "{{ postgres_password }}" | sha256sum | cut -d' ' -f1 > /var/lib/postgresql/.postgres_password_hash
-        chmod 600 /var/lib/postgresql/.postgres_password_hash
-        chown postgres:postgres /var/lib/postgresql/.postgres_password_hash
-      when: postgres_password is defined
+        umask 077
+        openssl enc -aes-256-cbc -salt -pbkdf2 -pass file:/var/lib/postgresql/.postgres_encryption_key -out /var/lib/postgresql/.postgres_password_enc
+      args:
+        stdin: "{{ postgres_password }}"
       no_log: true
-        
+
+    # Also store a hash for verification
+    - name: Store password hash
+      copy:
+        content: "{{ (postgres_password ~ '\n') | hash('sha256') }}\n"
+        dest: "/var/lib/postgresql/.postgres_password_hash"
+        owner: postgres
+        group: postgres
+        mode: '0600'
+      no_log: true
+
+    - name: Set ownership of stored password
+      file:
+        path: "/var/lib/postgresql/.postgres_password_enc"
+        owner: postgres
+        group: postgres
+        mode: '0600'
+
     - name: Stop PostgreSQL for data migration
       systemd:
         name: postgresql
@@ -487,7 +501,7 @@
     - name: Write Kubernetes Secret YAML to localhost
       copy:
         content: "{{ secret_yaml_content }}"
-        dest: /tmp/postgresql-secrets/postgres-postgresql.yml
+        dest: "/tmp/postgresql-secrets/{{ postgres_secret_name }}.yml"
         mode: '0600'
       delegate_to: localhost
       run_once: true

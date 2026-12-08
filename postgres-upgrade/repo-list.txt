@@ -9,6 +9,4 @@ id-repository
 partner-management-services
 pre-registration
 registration
-resident-services
-digital-card-service
-otp-manager
+resident

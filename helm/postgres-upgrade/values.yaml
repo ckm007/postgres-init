@@ -5,10 +5,10 @@
 replicaCount: 1
 
 image:
-  repository: mosipqa/postgres-upgrade
+  repository: mosipdev/postgres-upgrade
   pullPolicy: Always
   # Overrides the image tag whose default is the chart appVersion.
-  tag: develop
+  tag: release-1.2.0.1
 
 imagePullSecrets: []
 nameOverride: ""
