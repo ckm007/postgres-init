@@ -73,12 +73,6 @@ check_prerequisites() {
         exit 1
     fi
     
-    # Check Python dependencies
-    if ! python3 -c "import bcrypt" >/dev/null 2>&1; then
-        warning "python3-bcrypt not found, installing..."
-        sudo apt-get update && sudo apt-get install -y python3-bcrypt
-    fi
-    
     success "Prerequisites check passed"
 }
 

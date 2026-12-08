@@ -46,10 +46,12 @@
       ignore_errors: yes
 
     # Backup current data (optional safety measure)
+    # A failed backup must stop the play: the tasks after it delete the data.
     - name: Create backup directory (safety measure)
       file:
         path: "/tmp/postgresql-cleanup-backup-{{ ansible_date_time.epoch }}"
         state: directory
+        mode: '0700'
       register: backup_dir
       when: create_backup | default(false) | bool
       
@@ -59,7 +61,6 @@
         dest: "{{ backup_dir.path }}/config/"
         remote_src: yes
       when: create_backup | default(false) | bool and backup_dir is defined
-      ignore_errors: yes
       
     - name: Backup custom data directory
       shell: |
@@ -67,7 +68,6 @@
           tar -czf "{{ backup_dir.path }}/data-backup.tar.gz" -C "{{ postgres_data_dir }}" .
         fi
       when: create_backup | default(false) | bool and backup_dir is defined
-      ignore_errors: yes
 
     # Remove PostgreSQL completely
     - name: Remove PostgreSQL packages (Ubuntu/Debian)

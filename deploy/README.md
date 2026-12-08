@@ -5,8 +5,7 @@
 ### Init mosip_master db
 * To incorporate your own master data, modify `masterdata-loader/install.sh` with your `GithubBranch`, `GithubRepo` and `XlsfolderPath: /home/mosip/<path to xlsx>`.
 ```sh
-cd masterdata-loader
-./install.sh
+(cd masterdata-loader && ./install.sh)
 ```
 
 ## Postgres init

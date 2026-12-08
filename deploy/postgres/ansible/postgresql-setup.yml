@@ -26,6 +26,11 @@
     postgres_external_host: "{{ ansible_host }}"
     
   tasks:
+    - name: Reject a secret name that would overwrite the ConfigMap file
+      assert:
+        that: postgres_secret_name != 'postgres-setup-config'
+        fail_msg: "secret_name 'postgres-setup-config' is reserved for the generated ConfigMap; choose another name."
+
     # OS Compatibility and Prerequisites
     - name: Gather OS facts
       setup:

@@ -125,7 +125,6 @@ kubectl apply -f /tmp/postgresql-secrets/postgres-setup-config.yml
 ### Software Dependencies
 
 - [ ] Ansible installed
-- [ ] Python3-bcrypt package
 - [ ] Python3-psycopg2 package
 - [ ] SSH keys configured for target server
 
