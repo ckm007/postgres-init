@@ -4,7 +4,7 @@
 Refer [Masterdata Guide](https://docs.mosip.io/1.2.0/deployment/masterdata-guide).
 
 ## Prequisites
-1. `python3.9` virtual env
+1. `python3.10` virtual env
 1. Switch to virtual env
 TODO: Check if below are needed
 2. Install dev tools:
