@@ -9,44 +9,45 @@ LABEL commit_hash=${COMMIT_HASH}
 LABEL commit_id=${COMMIT_ID}
 LABEL build_time=${BUILD_TIME}
 
-RUN apt-get update && apt-get install -y python3 python3-pip libpq-dev python3-dev python3-xlrd python3-psycopg2
+ARG container_user=mosip
+ARG container_user_group=mosip
+ARG container_user_uid=1001
+ARG container_user_gid=1001
 
-WORKDIR /home/mosip/repos/db_upgrade_scripts
+# Install packages and create user in a single layer to minimize image size
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends git ca-certificates \
+  && apt-get clean \
+  && rm -rf /var/lib/apt/lists/* \
+  && groupadd -g ${container_user_gid} ${container_user_group} \
+  && useradd -u ${container_user_uid} -g ${container_user_group} -s /bin/sh -m ${container_user}
 
-VOLUME /home/mosip/repos/db_upgrade_scripts/upgrade.csv
+WORKDIR /home/${container_user}/repos/
 
-COPY ./repos/commons/db_upgrade_scripts .
-COPY ./repos/pre-registration/db_upgrade_scripts .
-COPY ./repos/registration/db_upgrade_scripts .
-COPY ./repos/id-repository/db_upgrade_scripts .
-COPY ./repos/id-authentication/db_upgrade_scripts .
-COPY ./repos/partner-management-services/db_upgrade_scripts .
-COPY ./repos/admin-services/db_upgrade_scripts .
-COPY ./repos/keymanager/db_upgrade_scripts .
-COPY ./repos/audit-manager/db_upgrade_scripts .
-COPY ./repos/resident-services/db_upgrade_scripts .
-
-ENV MOSIP_DB_NAME=
-ENV DB_UNAME=
+# Runtime environment variables (overridden at deploy time via ConfigMap / secrets)
+ENV GIT_REPO_URL=
+ENV GIT_BRANCH=
+ENV DB_SCRIPTS_DIR=
+ENV DB_CURRENT_VERSION=
+ENV DB_TARGET_VERSION=
+ENV ACTION=upgrade
 ENV DB_SERVERIP=
-ENV DB_PORT=
+ENV DB_PORT=5432
+ENV DEFAULT_DB_NAME=postgres
 ENV SU_USER=postgres
 ENV SU_USER_PWD=
+ENV DB_UNAME=
+# Service repos disagree on this name, so both are supported
 ENV DB_USER_PWD=
-ENV PRIMARY_LANGUAGE_CODE=
-ENV DEFAULT_DB_NAME=postgres
-ENV CURRENT_VERSION=
-ENV UPGRADE_VERSION=
-ENV ACTION=
+ENV DBUSER_PWD=
+ENV PRIMARY_LANGUAGE_CODE=eng
 
-CMD ["/bin/bash", "-c", "while IFS=',' read -r MOSIP_DB_NAME CURRENT_VERSION UPGRADE_VERSION ACTION ;\
-    do \
-    cd /home/mosip/repos/db_upgrade_scripts ;\
-    echo \"DB=\" $MOSIP_DB_NAME ; \
-    echo \"CV=\" $CURRENT_VERSION ;\
-    echo \"UV=\" $UPGRADE_VERSION ;\
-    echo \"ACTION=\" $ACTION ;\
-    cd \"$MOSIP_DB_NAME\"; \
-    bash upgrade.sh || exit 1 ; \
-    echo Upgrade script execution completed for \"$CURRENT_VERSION\" to \"$UPGRADE_VERSION\" version for \"$MOSIP_DB_NAME\" database. Please check the above logs for any kind of issues, Warnings and details of execution. ; \
-    done <<< $( cat upgrade.csv )"]
+COPY postgres-upgrade.sh db-hops.sh ./
+
+# Change permissions of file inside working dir
+RUN chown -R ${container_user}:${container_user} /home/${container_user}/repos/
+
+# Run as non-root user
+USER ${container_user_uid}:${container_user_gid}
+
+ENTRYPOINT ["./postgres-upgrade.sh"]

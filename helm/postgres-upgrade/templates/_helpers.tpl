@@ -60,3 +60,25 @@ Create the name of the service account to use
 {{- end }}
 {{- end }}
 
+{{/*
+Settings of one database: databaseDefaults overridden by databases.<key>, checked, as YAML.
+Usage: include "postgres-upgrade.database" (dict "key" $dbKey "root" $) | fromYaml
+
+resourceName ends in a hash of these settings. Changing a database's settings therefore creates a new
+Job (a Job can't be changed in place), and a helm upgrade doesn't run the other databases' Jobs again.
+*/}}
+{{- define "postgres-upgrade.database" -}}
+{{- $db := mustMergeOverwrite (deepCopy .root.Values.databaseDefaults) (deepCopy (index .root.Values.databases .key)) -}}
+{{- $_ := set $db "scriptsDir" (default .key $db.scriptsDir) -}}
+{{- range list "currentVersion" "targetVersion" "repoUrl" "branch" -}}
+{{- if not (index $db .) -}}
+{{- fail (printf "databases.%s.%s is required when the database is enabled" $.key .) -}}
+{{- end -}}
+{{- end -}}
+{{- $_ := set $db "action" (default "upgrade" $db.action) -}}
+{{- if not (has $db.action (list "upgrade" "rollback")) -}}
+{{- fail (printf "databases.%s.action must be upgrade or rollback" .key) -}}
+{{- end -}}
+{{- $_ := set $db "resourceName" (printf "db-%s-upgrade-%s" (.key | replace "_" "-") (toJson $db | sha256sum | trunc 8)) -}}
+{{- toYaml $db -}}
+{{- end }}

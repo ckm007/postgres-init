@@ -4,14 +4,6 @@
 This repo contains scripts to create `postgres-init` docker to initialize all the databases. Initialization includes creation of tables and populating essential default data.
 
 ## Build
-1. Before building the docker create `repos` folder here.
-    ```
-    mkdir -p repos
-    ```
-1. Fetch all the repositories 
-    ```
-    ./get_db_data.sh <branch name>
-    ```
 1. To manually build docker
     1. Review/change `TAG` that you need to create in `docker_build.sh`.
     1. Run `docker_build.sh`

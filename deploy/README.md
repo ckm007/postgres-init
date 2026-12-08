@@ -78,15 +78,13 @@ kubectl apply -f postgres-postgresql.yaml
 ### DB Upgrade
 * Used to upgrade the schemas and required data from one MOSIP version to another.
 * The upgrade script facilitates the upgrade process from the previous version (n-1) to the current version (n). It follows the upgrade path if you are two versions away from the current version (n-2).
-* In case of upgrade of multiple versions of same DB, do update all the details sequentially in `upgrade.csv`.
 * Install in required Kubernetes cluster using below mentioned steps:
 #### Pre-requisites for upgrade
-* DB_SERVERIP : Ip to access the DB server to be upgraded.
-* DB_PORT : port for connecting to DB server.
-* SU_USER : Super User for DB server.
-* SU_USER_PWD : Super User Password
-* PRIMARY_LANGUAGE_CODE : Primary language for MOSIP.
-* Updated `postgres-upgrade.csv` with sequential details of upgrade to be performed.
+* Take a backup of the DBs.
+* The cluster can reach the git repos that hold the upgrade scripts.
+* Secrets `postgres-postgresql` and `db-common-secrets` exist in the `postgres` namespace.
+* In `postgres-upgrade-values.yaml`, enable the DBs to upgrade, set `currentVersion` and `targetVersion` of each, and review the DB host, port and primary language.
+* If an upgrade fails, refer to the [chart README](../helm/postgres-upgrade/README.md#if-an-upgrade-fails).
 #### Install Upgrade
 ```
 ./postgres-upgrade.sh

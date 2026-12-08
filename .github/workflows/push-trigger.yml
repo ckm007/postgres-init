@@ -1,4 +1,4 @@
-name: Build postgres-init and masterdata-loader
+name: Build postgres-init, postgres-upgrade and masterdata-loader
 
 on:
   release:
@@ -26,6 +26,8 @@ jobs:
         include:
           - SERVICE_LOCATION: 'postgres-init'
             SERVICE_NAME: 'postgres-init'
+          - SERVICE_LOCATION: 'postgres-upgrade'
+            SERVICE_NAME: 'postgres-upgrade'
           - SERVICE_LOCATION: 'masterdata'
             SERVICE_NAME: 'masterdata-loader'
       fail-fast: false

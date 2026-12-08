@@ -1,0 +1,73 @@
+## Enable each database to upgrade. Set currentVersion to the version it is at now, and targetVersion to the
+## version to take it to. The branch and other settings come from the chart's values.yaml; override them here if needed.
+## Once a database is upgraded, disable it again so that it can't be upgraded twice.
+databaseDefaults:
+  host: "postgres-postgresql"
+  port: 5432
+  primaryLanguageCode: eng
+
+databases:
+  mosip_kernel:
+    enabled: false
+    currentVersion: ""
+    targetVersion: ""
+  mosip_prereg:
+    enabled: false
+    currentVersion: ""
+    targetVersion: ""
+  mosip_regprc:
+    enabled: false
+    currentVersion: ""
+    targetVersion: ""
+  mosip_credential:
+    enabled: false
+    currentVersion: ""
+    targetVersion: ""
+  mosip_idmap:
+    enabled: false
+    currentVersion: ""
+    targetVersion: ""
+  mosip_idrepo:
+    enabled: false
+    currentVersion: ""
+    targetVersion: ""
+  mosip_ida:
+    enabled: false
+    currentVersion: ""
+    targetVersion: ""
+  mosip_pms:
+    enabled: false
+    currentVersion: ""
+    targetVersion: ""
+  mosip_master:
+    enabled: false
+    currentVersion: ""
+    targetVersion: ""
+  mosip_keymgr:
+    enabled: false
+    currentVersion: ""
+    targetVersion: ""
+  mosip_audit:
+    enabled: false
+    currentVersion: ""
+    targetVersion: ""
+  mosip_resident:
+    enabled: false
+    currentVersion: ""
+    targetVersion: ""
+  mosip_hotlist:
+    enabled: false
+    currentVersion: ""
+    targetVersion: ""
+  mosip_otp:
+    enabled: false
+    currentVersion: ""
+    targetVersion: ""
+  mosip_digitalcard:
+    enabled: false
+    currentVersion: ""
+    targetVersion: ""
+  mosip_toolkit:
+    enabled: false
+    currentVersion: ""
+    targetVersion: ""

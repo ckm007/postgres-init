@@ -1,0 +1,54 @@
+{{- range $dbKey, $dbOverrides := .Values.databases }}
+{{- if $dbOverrides.enabled }}
+{{- $db := include "postgres-upgrade.database" (dict "key" $dbKey "root" $) | fromYaml }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $db.resourceName }}
+  labels:
+    {{- include "postgres-upgrade.labels" $ | nindent 4 }}
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        {{- include "postgres-upgrade.selectorLabels" $ | nindent 8 }}
+        app.kubernetes.io/name: {{ $db.resourceName }}
+        sidecar.istio.io/inject: "false"
+    spec:
+      {{- with $.Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "postgres-upgrade.serviceAccountName" $ }}
+      securityContext:
+        {{- toYaml $.Values.jobSecurityContext | nindent 8 }}
+      restartPolicy: Never  # This is one time job
+      containers:
+        - name: {{ $.Chart.Name }}
+          securityContext:
+            {{- toYaml $.Values.securityContext | nindent 12 }}
+          image: "{{ $.Values.image.repository }}:{{ $.Values.image.tag | default $.Chart.AppVersion }}"
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          resources:
+            {{- toYaml $.Values.resources | nindent 12 }}
+          env:
+            - name: SU_USER_PWD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $db.su.secret.name }}
+                  key: {{ $db.su.secret.key }}
+            # Service repos disagree on the name of this variable, so set both
+            {{- range list "DB_USER_PWD" "DBUSER_PWD" }}
+            - name: {{ . }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $db.dbUser.secret.name }}
+                  key: {{ $db.dbUser.secret.key }}
+            {{- end }}
+          envFrom:
+            - configMapRef:
+                name: {{ $db.resourceName }}
+{{- end }}
+{{- end }}
