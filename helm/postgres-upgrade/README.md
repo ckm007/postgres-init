@@ -1,38 +1,41 @@
 # Postgres Upgrade
 
-Runs one Job per enabled database, which fetches the database's upgrade scripts from git and runs them.
+Runs one Job for each database listed in `upgrade.csv`, which fetches the database's upgrade scripts from git and runs them. A database with `databases.<database>.enabled: false` is skipped, even if `upgrade.csv` lists it. `enabled` defaults to `true`, except for `mosip_toolkit`, whose upgrades are not supported yet.
 
 * Make sure Postgres server(s) are running, and take a backup.
 * Make sure these Secrets exist in the namespace. Both names can be changed under `databaseDefaults`.
   * `postgres-postgresql`: superuser password
   * `db-common-secrets`: password for DB users, created by the `postgres-init` chart
-* In your values file, enable each database to upgrade, and set `currentVersion` to the version it is at now and `targetVersion` to the version to take it to. The hops in between are worked out automatically. See `values.yaml` for all settings.
-  ```yaml
-  databases:
-    mosip_master:
-      enabled: true
-      currentVersion: "1.2.0.1"
-      targetVersion: "1.3.0"
+* List the hops in `upgrade.csv`, one per line, oldest first. For an upgrade, the first hop of each database must start at the version it is at now. For a rollback, use the same lines with `rollback` as the action: they are run from the last line up, and the last line must end at the version it is at now. See [upgrade.csv](../../deploy/upgrade.csv) for an example.
   ```
+  mosip_keymgr,1.3.0,1.4.0,upgrade
+  mosip_keymgr,1.4.0,1.4.1,upgrade
+  ```
+* Prepare and check `upgrade.csv` with `list-hops.sh`, as described [here](../../deploy/README.md#prepare-upgradecsv).
+* The scripts are fetched from the repo set under `databases` in `values.yaml`, at the tag of the newest version in the database's hops (`v1.4.1` above). If there is no such tag, set `databases.<database>.branch`.
 * Add mosip helm repo
   ```
   $ helm repo add mosip https://mosip.github.io/mosip-helm
   ```
+* Check the hops, without touching the databases. Use a release name of its own: in the `postgres-upgrade` release, switching `planOnly` on and off again would repeat upgrades that are already done.
+  ```
+  $ helm -n postgres upgrade --install postgres-upgrade-plan mosip/postgres-upgrade -f <your values file> --set-file upgradeCsv=upgrade.csv --set planOnly=true --set-string databaseDefaults.attempt=$(date +%s) --wait --wait-for-jobs --timeout 10m
+  $ kubectl -n postgres logs -l app.kubernetes.io/instance=postgres-upgrade-plan --prefix --tail=-1 --max-log-requests 20
+  ```
 * Run the helm chart
   ```
-  $ helm -n postgres upgrade --install postgres-upgrade mosip/postgres-upgrade -f <your values file>
+  $ helm -n postgres upgrade --install postgres-upgrade mosip/postgres-upgrade -f <your values file> --set-file upgradeCsv=upgrade.csv
   ```
-* Once a database is upgraded, disable it again, so that a later run can't repeat its upgrade.
+* Once a database is upgraded, remove its lines from `upgrade.csv`, so that a later run can't repeat its upgrade.
 
 ## If an upgrade fails
-The Job's log says which hop failed. Check the database, since that hop may be partly applied. Then set `currentVersion` to the version the database is at and run the chart again. If `currentVersion` doesn't change, change `attempt` instead (for example to `2`). Databases whose settings haven't changed are not run again.
+The Job's log says which hop failed. Check the database, since that hop may be partly applied. Then remove the hops that are done from `upgrade.csv` and run the chart again. If the first hop failed, there is nothing to remove, so change `attempt` of that database instead (for example to `2`). Databases whose settings and lines haven't changed are not run again.
 
-## Migrating from the CSV-based chart
-The `database:` values and `upgrade.csv` are no longer used:
+## Migrating from the earlier chart
+`upgrade.csv` has the same format as before, but is passed with `--set-file` instead of as a ConfigMap that you create. The `database:` values are no longer used:
 
 | Before | Now |
 |---|---|
-| `upgrade.csv` rows | `databases.<db>.currentVersion` and `targetVersion` |
 | `database.host`, `database.port` | `databaseDefaults.host`, `databaseDefaults.port` |
 | `database.plangcode` | `databaseDefaults.primaryLanguageCode` |
 | `database.su.su_password` | Secret named in `databaseDefaults.su.secret` |

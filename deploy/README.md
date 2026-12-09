@@ -83,15 +83,90 @@ kubectl apply -f postgres-postgresql.yaml
 * Take a backup of the DBs.
 * The cluster can reach the git repos that hold the upgrade scripts.
 * Secrets `postgres-postgresql` and `db-common-secrets` exist in the `postgres` namespace.
-* In `postgres-upgrade-values.yaml`, enable the DBs to upgrade, set `currentVersion` and `targetVersion` of each, and review the DB host, port and primary language.
+* Prepare `upgrade.csv` as described [below](#prepare-upgradecsv).
+* In `postgres-upgrade-values.yaml`, review the DB host, port and primary language.
 * If an upgrade fails, refer to the [chart README](../helm/postgres-upgrade/README.md#if-an-upgrade-fails).
+#### Prepare upgrade.csv
+`upgrade.csv` lists the hops to run, one per line, as `<database>,<from>,<to>,<upgrade|rollback>`, oldest first. A rollback's lines are the upgrade's with the action changed, and are run from the last line up. The one here is for MOSIP 1.2.1.0 to 1.2.1.1 (13 hops), made with `list-hops.sh -o upgrade.csv -t 1.2.1.0 all -t 1.2.1.1` and tested as described in [the test README](../postgres-upgrade/test/README.md). Prepare your own with `list-hops.sh`.
+
+##### How list-hops.sh works
+* **With `all`**, the from version of each DB is read from `deployment/v3/external/postgres/init_values.yaml` in [mosip-infra](https://github.com/mosip/mosip-infra), at the tag given with `-t` (such as `-t 1.2.1.0`) or the branch given with `-b` (such as `-b release-1.2.2.x`). One of them is needed. Each DB has its own version in a platform release: in MOSIP 1.2.1.0, `mosip_kernel` is at 1.3.0 and `mosip_pms` at 1.2.2.2.
+  * The to release, if given, is read the same way, with `-t` or `-b` after `all`: `-t 1.2.1.0 all -t 1.2.1.1`, or `-t 1.2.1.0 all -b release-1.2.2.x`.
+  * The scripts of each DB are read from its repo (see the table below), at the tag of its to version. Without a to release, at the latest release tag of the repo; for a rollback, at the tag of the version it starts from.
+* **With a DB name**, `-t` before it is the version the DB is at now, and `-t` after it the version to go to. The scripts are read from the tag of the to version, or the latest release tag if no to version is given. To go to the newest version in a branch of its repo instead, for example to list hops that are not released yet, give `-b` after it:
+  ```sh
+  ../postgres-upgrade/list-hops.sh -t 1.3.0 mosip_kernel -b release-1.3.x
+  ../postgres-upgrade/list-hops.sh -t 1.3.0 mosip_kernel -t 1.3.1
+  ```
+  A repo can have moved on from a branch: `keymanager` has `release-1.3.x`, but its current line is `release-1.4.x`. Check `TO` against the DB's latest release. To upgrade from a branch, set it for the DB in `postgres-upgrade-values.yaml`, as the upgrade job reads the tag of the newest version by default:
+  ```yaml
+  databases:
+    mosip_kernel:
+      branch: release-1.3.x
+  ```
+* It works out the hops from the names of the SQL files, `<from>_to_<to>_<upgrade|rollback>.sql`. Where there is more than one route, it uses the one with the most hops, since a file that skips versions may leave out what the versions in between do.
+* It checks that each upgrade hop has a rollback script, and prints the hops and a table of the results. With `-o`, it writes the hops to a file instead of printing them.
+* It also checks for scripts that a developer may have missed, and marks the DB `CHECK`:
+  * an upgrade hop with no rollback script;
+  * no hop to the latest release of the repo, when no target is given;
+  * a hop that skips a release of the repo which has scripts of its own. For example, `registration` v1.3.1 goes from 1.2.1.2 straight to 1.3.0, but its release v1.2.1.3 has `1.2.1.2_to_1.2.1.3`. Check that the hop includes those changes. A DB that took such a release (is at 1.2.1.3) has no hop onward.
+
+  A hop that is missing altogether, on the way to the target, is an `ERROR`.
+* It doesn't know which modular releases a DB has taken since the platform release. That is for you to check, in step 3 below.
+* Without a target, upgrades go to the latest release of each DB's repo. That can be newer than any platform release. **For a real upgrade, always give the target platform release.** The latest is for preparing the `upgrade.csv` of a new release.
+
+##### Steps
+
+1. **List the hops and verify them.** Without `-o`, nothing is written: the hops are printed, then a table of the results.
+   ```sh
+   cd deploy
+   ../postgres-upgrade/list-hops.sh -t 1.2.1.0 all -t 1.2.1.1      # upgrade from one MOSIP release (a tag of mosip-infra) to another
+   ../postgres-upgrade/list-hops.sh -t 1.2.1.0 all -b release-1.2.2.x   # upgrade from a MOSIP release to the DB versions on a branch of mosip-infra
+   ../postgres-upgrade/list-hops.sh -b release-1.2.2.x all      # upgrade from the DB versions on a branch of mosip-infra, to the latest release of each DB
+   ../postgres-upgrade/list-hops.sh -t 1.2.2.3 mosip_pms           # upgrade one DB, from its own version
+   ../postgres-upgrade/list-hops.sh -r -t 1.2.1.0 all -t 1.2.1.1   # roll back from 1.2.1.1 to 1.2.1.0: both releases, older first
+   ```
+   * Every row of the table must be `OK` (or `LATEST`, when there is nothing to do). Fix any `ERROR`, and resolve any `CHECK`.
+   * `FROM` is the version of each DB in the platform release. Note any DB that has taken a modular release since, and is therefore ahead of it: its extra hops are removed in step 3.
+   * Check that `TO` is the version that you want, and that `TAG` is the release to take the scripts from. Upgrades go to the latest release of each DB unless a target is given.
+1. **If all is good, run the same command with `-o`** to write the file. It is written only if no DB has an `ERROR`.
+   ```sh
+   ../postgres-upgrade/list-hops.sh -o upgrade.csv -t 1.2.1.0 all -t 1.2.1.1
+   ```
+1. **Check the values in `upgrade.csv`.**
+   * Each DB's hops must match the table: its first hop starts at the version it is at now, and its last hop ends at the version you want.
+   * **Delete the hops that a DB is already past.** A DB that has taken a modular release since the platform release is ahead of the version the file starts it at. For example, if `mosip_pms` was at 1.2.2.2 in the platform release and has since been upgraded to 1.2.2.3, delete its `1.2.2.2,1.2.2.3` line. If it is already at the target version, delete all its lines. **A hop that is run twice can damage the DB.**
+   * Remove all the lines of DBs that you don't want to upgrade or roll back.
+   * A rollback of `mosip_otp` to 1.2.0.1 (from before MOSIP 1.2.1.0) drops the DB, as it didn't exist in 1.2.0.1. Remove its lines unless that is what you want.
+   * Commit or keep the file: it records what was run.
+1. **Run the upgrade** as described in [Install Upgrade](#install-upgrade). It checks the file again, without touching the DBs, before it asks you to go ahead.
+
+To check a DB's scripts yourself, open `db_upgrade_scripts/<database>/sql` in its repo at the tag in the table:
+
+| Database | Repo |
+|---|---|
+| `mosip_master`, `mosip_hotlist` | [admin-services](https://github.com/mosip/admin-services) |
+| `mosip_audit` | [audit-manager](https://github.com/mosip/audit-manager) |
+| `mosip_kernel` | [commons](https://github.com/mosip/commons) |
+| `mosip_digitalcard` | [digital-card-service](https://github.com/mosip/digital-card-service) |
+| `mosip_ida` | [id-authentication](https://github.com/mosip/id-authentication) |
+| `mosip_credential`, `mosip_idmap`, `mosip_idrepo` | [id-repository](https://github.com/mosip/id-repository) |
+| `mosip_keymgr` | [keymanager](https://github.com/mosip/keymanager) |
+| `mosip_toolkit` | [mosip-compliance-toolkit](https://github.com/mosip/mosip-compliance-toolkit) |
+| `mosip_otp` | [otp-manager](https://github.com/mosip/otp-manager) |
+| `mosip_pms` | [partner-management-services](https://github.com/mosip/partner-management-services) |
+| `mosip_prereg` | [pre-registration](https://github.com/mosip/pre-registration) |
+| `mosip_regprc` | [registration](https://github.com/mosip/registration) |
+| `mosip_resident` | [resident-services](https://github.com/mosip/resident-services) |
+
 #### Install Upgrade
 ```
 ./postgres-upgrade.sh
 ```
+It first checks `upgrade.csv`, without touching the DBs, and lists the hops. The DBs are upgraded (or rolled back) only if all the checks pass and you confirm.
 #### Delete Upgrade
 ```
-helm delete postgres-upgrade -n postgres
+helm delete postgres-upgrade postgres-upgrade-plan -n postgres
 ```
 ### Troubleshooting
 * If you face login issues even when the password entered is correct, it could be due to previous PVC, and PV.  Delete them, but exercise caution as this will delete all persistent data.

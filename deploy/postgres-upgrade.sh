@@ -1,21 +1,40 @@
 #!/bin/bash
-# Upgrades the DBs enabled in postgres-upgrade-values.yaml.
+# Upgrades (or rolls back) the DBs listed in upgrade.csv.
 ## Usage: ./postgres-upgrade.sh [kubeconfig]
+##   NS=postgres-test ./postgres-upgrade.sh          the namespace of Postgres and its Secrets (default: postgres)
+##   CSV=rollback.csv ./postgres-upgrade.sh          the file of hops to run (default: upgrade.csv)
+##   VALUES=my-values.yaml ./postgres-upgrade.sh     the values file (default: postgres-upgrade-values.yaml)
 
 if [ $# -ge 1 ] ; then
   export KUBECONFIG=$1
 fi
 
 function upgrade_db() {
-  NS=postgres
+  NS="${NS:-postgres}"
+  CSV="${CSV:-upgrade.csv}"
+  VALUES="${VALUES:-postgres-upgrade-values.yaml}"
+  [ -s "$CSV" ] || { echo "$CSV is missing or empty"; exit 1; }
   CHART_VERSION=0.0.1-develop
   helm repo add mosip https://mosip.github.io/mosip-helm
   helm repo update
-  read -p "CAUTION: take a DB backup first. Is postgres-upgrade-values.yaml set correctly, with only the DBs to upgrade enabled?(Y/n) " yn
+  read -p "CAUTION: take a DB backup first. Namespace $NS: are $CSV and $VALUES set correctly, with only the hops to run in $CSV?(Y/n) " yn
   if [ "$yn" = "Y" ]
     then
+      echo "Checking upgrade.csv. The DBs are not touched."
+      # A release of its own, since switching planOnly on and off in postgres-upgrade would repeat finished upgrades.
+      # The changing "attempt" makes the check run again each time.
+      PLAN=postgres-upgrade-plan
+      PLAN_OK=true
+      helm -n $NS upgrade --install $PLAN mosip/postgres-upgrade -f "$VALUES" --set-file upgradeCsv="$CSV" --set planOnly=true --set-string databaseDefaults.attempt="$(date +%s)" --version $CHART_VERSION --wait --wait-for-jobs --timeout 10m || PLAN_OK=false
+      kubectl -n $NS logs -l app.kubernetes.io/instance=$PLAN --prefix --tail=-1 --max-log-requests 20 || true
+      if [ "$PLAN_OK" = false ]; then
+        echo "The check failed, so nothing was upgraded. See the logs above."
+        exit 1
+      fi
+      read -p "The check passed. Run the hops listed above in $NS?(Y/n) " yn
+      [ "$yn" = "Y" ] || return 0
       echo Upgrading DB
-      helm -n $NS upgrade --install postgres-upgrade mosip/postgres-upgrade -f postgres-upgrade-values.yaml --version $CHART_VERSION --wait --wait-for-jobs --timeout 60m
+      helm -n $NS upgrade --install postgres-upgrade mosip/postgres-upgrade -f "$VALUES" --set-file upgradeCsv="$CSV" --version $CHART_VERSION --wait --wait-for-jobs --timeout 60m
   fi
   return 0
 }

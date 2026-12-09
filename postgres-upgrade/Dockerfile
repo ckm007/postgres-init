@@ -28,9 +28,7 @@ WORKDIR /home/${container_user}/repos/
 ENV GIT_REPO_URL=
 ENV GIT_BRANCH=
 ENV DB_SCRIPTS_DIR=
-ENV DB_CURRENT_VERSION=
-ENV DB_TARGET_VERSION=
-ENV ACTION=upgrade
+ENV UPGRADE_CSV=
 ENV DB_SERVERIP=
 ENV DB_PORT=5432
 ENV DEFAULT_DB_NAME=postgres
@@ -42,7 +40,7 @@ ENV DB_USER_PWD=
 ENV DBUSER_PWD=
 ENV PRIMARY_LANGUAGE_CODE=eng
 
-COPY postgres-upgrade.sh db-hops.sh ./
+COPY postgres-upgrade.sh ./
 
 # Change permissions of file inside working dir
 RUN chown -R ${container_user}:${container_user} /home/${container_user}/repos/
@@ -51,3 +49,4 @@ RUN chown -R ${container_user}:${container_user} /home/${container_user}/repos/
 USER ${container_user_uid}:${container_user_gid}
 
 ENTRYPOINT ["./postgres-upgrade.sh"]
+

@@ -1,6 +1,7 @@
+{{- include "postgres-upgrade.checkCsv" . }}
 {{- range $dbKey, $dbOverrides := .Values.databases }}
-{{- if $dbOverrides.enabled }}
 {{- $db := include "postgres-upgrade.database" (dict "key" $dbKey "root" $) | fromYaml }}
+{{- if and $db.enabled $db.upgradeCsv }}
 ---
 apiVersion: batch/v1
 kind: Job

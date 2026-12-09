@@ -1,6 +1,6 @@
 {{- range $dbKey, $dbOverrides := .Values.databases }}
-{{- if $dbOverrides.enabled }}
 {{- $db := include "postgres-upgrade.database" (dict "key" $dbKey "root" $) | fromYaml }}
+{{- if and $db.enabled $db.upgradeCsv }}
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -17,11 +17,10 @@ metadata:
   {{- end }}
 data:
   GIT_REPO_URL: {{ $db.repoUrl | quote }}
-  GIT_BRANCH: {{ $db.branch | quote }}
+  GIT_BRANCH: {{ $db.branch | default "" | quote }}
   DB_SCRIPTS_DIR: {{ $db.scriptsDir | quote }}
-  DB_CURRENT_VERSION: {{ $db.currentVersion | quote }}
-  DB_TARGET_VERSION: {{ $db.targetVersion | quote }}
-  ACTION: {{ $db.action | quote }}
+  UPGRADE_CSV: {{ $db.upgradeCsv | quote }}
+  PLAN_ONLY: {{ $db.planOnly | quote }}
   DB_SERVERIP: {{ $db.host | quote }}
   DB_PORT: {{ $db.port | toString | quote }}
   DEFAULT_DB_NAME: {{ $db.defaultDb | quote }}

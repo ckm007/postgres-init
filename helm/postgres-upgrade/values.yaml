@@ -52,128 +52,71 @@ databaseDefaults:
       name: db-common-secrets
       key: db-dbuser-password
 
-## Per-database configuration. One Job runs for each enabled database.
+## Contents of upgrade.csv: the hops to run, one per line, as <database>,<from>,<to>,<upgrade|rollback>.
+## Set it with: --set-file upgradeCsv=upgrade.csv
+## One Job runs for each database that has lines in it.
+upgradeCsv: ""
+
+## Set to true to only check upgradeCsv, and that the SQL files it needs exist. The databases are not touched.
+planOnly: false
+
+## Each database's settings.
 ##
-## enabled:        Set to true to run the upgrade job for this database.
-## currentVersion: Version the database is at now. Required.
-## targetVersion:  Version to take it to. Required. The hops in between are worked out from the SQL files
-##                 in the repo. The Job's log lists them before running any.
-## repoUrl:        Git repo URL containing the db_upgrade_scripts/ folder.
-## branch:         Git branch or tag to fetch. Use a tag for production upgrades.
-## scriptsDir:     Folder inside db_upgrade_scripts/. Defaults to the database's key here.
-## action:         upgrade (default) or rollback. For a rollback, targetVersion is the older version.
-## attempt:        A Job runs again only when its database's settings change. To retry with the same
-##                 settings, change this to any other value.
+## enabled:    Set to false to skip this database, even if upgrade.csv has lines for it. Default: true.
+## repoUrl:    Git repo URL containing the db_upgrade_scripts/ folder.
+## branch:     Git branch or tag to fetch. Defaults to the tag of the newest version in the database's lines of
+##             upgrade.csv: v1.3.1 for an upgrade to 1.3.1, or for a rollback from it.
+## scriptsDir: Folder inside db_upgrade_scripts/, which is also the database's name in upgrade.csv. Defaults to
+##             the database's key here.
+## attempt:    A Job runs again only when its database's settings or lines in upgrade.csv change. To retry without
+##             changing them, change this to any other value.
 databases:
   mosip_kernel:
-    enabled: false
-    currentVersion: ""
-    targetVersion: ""
     repoUrl: https://github.com/mosip/commons.git
-    branch: develop
 
   mosip_prereg:
-    enabled: false
-    currentVersion: ""
-    targetVersion: ""
     repoUrl: https://github.com/mosip/pre-registration.git
-    branch: develop
 
   mosip_regprc:
-    enabled: false
-    currentVersion: ""
-    targetVersion: ""
     repoUrl: https://github.com/mosip/registration.git
-    branch: develop
 
   mosip_credential:
-    enabled: false
-    currentVersion: ""
-    targetVersion: ""
     repoUrl: https://github.com/mosip/id-repository.git
-    branch: develop
 
   mosip_idmap:
-    enabled: false
-    currentVersion: ""
-    targetVersion: ""
     repoUrl: https://github.com/mosip/id-repository.git
-    branch: develop
 
   mosip_idrepo:
-    enabled: false
-    currentVersion: ""
-    targetVersion: ""
     repoUrl: https://github.com/mosip/id-repository.git
-    branch: develop
 
   mosip_ida:
-    enabled: false
-    currentVersion: ""
-    targetVersion: ""
     repoUrl: https://github.com/mosip/id-authentication.git
-    branch: develop
 
   mosip_pms:
-    enabled: false
-    currentVersion: ""
-    targetVersion: ""
     repoUrl: https://github.com/mosip/partner-management-services.git
-    branch: develop
 
   mosip_master:
-    enabled: false
-    currentVersion: ""
-    targetVersion: ""
     repoUrl: https://github.com/mosip/admin-services.git
-    branch: develop
 
   mosip_keymgr:
-    enabled: false
-    currentVersion: ""
-    targetVersion: ""
     repoUrl: https://github.com/mosip/keymanager.git
-    branch: develop
 
   mosip_audit:
-    enabled: false
-    currentVersion: ""
-    targetVersion: ""
     repoUrl: https://github.com/mosip/audit-manager.git
-    branch: develop
 
   mosip_resident:
-    enabled: false
-    currentVersion: ""
-    targetVersion: ""
     repoUrl: https://github.com/mosip/resident-services.git
-    branch: develop
 
   mosip_hotlist:
-    enabled: false
-    currentVersion: ""
-    targetVersion: ""
     repoUrl: https://github.com/mosip/admin-services.git
-    branch: develop
 
   mosip_otp:
-    enabled: false
-    currentVersion: ""
-    targetVersion: ""
     repoUrl: https://github.com/mosip/otp-manager.git
-    branch: develop
 
   mosip_digitalcard:
-    enabled: false
-    currentVersion: ""
-    targetVersion: ""
     repoUrl: https://github.com/mosip/digital-card-service.git
-    branch: develop
 
   mosip_toolkit:
     enabled: false
-    currentVersion: ""
-    targetVersion: ""
     repoUrl: https://github.com/mosip/mosip-compliance-toolkit.git
-    branch: develop
     ## Upgrades from before 1.3.0 are not supported: one hop's SQL reads the superuser password from upgrade.properties.

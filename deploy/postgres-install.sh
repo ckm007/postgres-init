@@ -1,12 +1,18 @@
 #!/bin/bash
 # Installs postgres inside the cluster
-## Usage: ./install.sh [kubeconfig]
+## Usage: ./postgres-install.sh [kubeconfig]
+##   NS=postgres-test ./postgres-install.sh                     the namespace to install in (default: postgres)
+##   VALUES=my-postgres-values.yaml ./postgres-install.sh       Postgres values (default: postgres-values.yaml)
+##   ISTIO_VALUES=my-istio-values.yaml ./postgres-install.sh    gateway values, such as its host and port
+##                                                              (default: postgres-istio-addons-values.yaml)
 
 if [ $# -ge 1 ] ; then
   export KUBECONFIG=$1
 fi
 
-NS=postgres
+NS="${NS:-postgres}"
+VALUES="${VALUES:-postgres-values.yaml}"
+ISTIO_VALUES="${ISTIO_VALUES:-postgres-istio-addons-values.yaml}"
 ISTIO_ADDONS_CHART_VERSION=1.0.0
 
 helm repo add bitnami https://charts.bitnami.com/bitnami
@@ -21,10 +27,10 @@ function installing_postgres() {
   helm -n $NS install postgres bitnami/postgresql \
   --set image.repository="mosipid/postgresql" \
   --set image.tag="16.0.0-debian-11-r13" \
-  --version 13.1.5 -f postgres-values.yaml --wait
+  --version 13.1.5 -f "$VALUES" --wait
   echo Installed Postgres
   echo Installing gateways and virtual services
-  helm -n $NS install istio-addons mosip/istio-addons --version $ISTIO_ADDONS_CHART_VERSION -f postgres-istio-addons-values.yaml --wait
+  helm -n $NS install istio-addons mosip/istio-addons --version $ISTIO_ADDONS_CHART_VERSION -f "$ISTIO_VALUES" --wait
   return 0
 }
 
