@@ -79,7 +79,7 @@ fi
 
 # ---------- 3. run ----------
 # upgrade, rollback, or both if the CSV has some of each; "plan-" in front with PLAN_ONLY=1
-mode="$(tr -d ' \t\r' < "$CSV" | awk -F, 'NF == 4 { print $4 }' | sort -u | paste -sd+)"
+mode="$(tr -d ' \t\r' < "$CSV" | awk -F, 'NF == 4 { print $4 }' | sort -u | paste -sd+ -)"
 [ "$PLAN_ONLY" = "1" ] && mode="plan-$mode"
 say "[2/3] Running postgres-upgrade ($mode) for each DB in $CSV (logs in $LOG_DIR)"
 mkdir -p "$LOG_DIR"

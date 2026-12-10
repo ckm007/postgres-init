@@ -49,8 +49,9 @@ nodeSelector: {}
 tolerations: []
 
 ## Stops a Job that runs longer than this many seconds, for example when Helm's --timeout has run out and the Job
-## would otherwise keep running and holding locks. Unset: no limit. A Job that is stopped has failed: check the
-## database, as its last hop may be partly applied, then follow "If an upgrade fails" in the README.
+## would otherwise keep running. Unset: no limit. A Job that is stopped has failed. Postgres may still be running its
+## last statement and holding its locks, and the hop may be partly applied: check the database (pg_stat_activity), as
+## the README's "Security and limits" says, then follow "If an upgrade fails".
 activeDeadlineSeconds: ""
 
 ## Settings used by every database. Any of them can also be set on a single database below.

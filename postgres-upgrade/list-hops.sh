@@ -111,7 +111,7 @@ get_release() {
   download "https://raw.githubusercontent.com/mosip/mosip-infra/$ref/deployment/v3/external/postgres/init_values.yaml" \
     "$work/values.yaml" || {
     echo "ERROR: could not get the database versions of MOSIP $1. Releases: $(git ls-remote --refs https://github.com/mosip/mosip-infra 'v1.2.*' 'release-1.2.*' |
-      sed -nE 's#.*refs/(tags/v|heads/)([0-9.]+|release-.*)$#\2#p' | sort -V | paste -sd' ')" >&2
+      sed -nE 's#.*refs/(tags/v|heads/)([0-9.]+|release-.*)$#\2#p' | sort -V | paste -sd' ' -)" >&2
     exit 1
   }
   tr -d "\"'\r" < "$work/values.yaml" |
@@ -188,7 +188,7 @@ list_hops() { # list_hops <database> <repo>
     grep -q "^ERROR: no $action route" "$work/hops.log" || { error "$(tr '\n' ' ' < "$work/hops.log")"; return; }
     unreachable+=" $version"
   done
-  [ -n "$hops" ] || { error "no $action hops from $from${to:+ to $to}. Versions with $action scripts: $(find "$sql" -name "*_$action.sql" | sed -E "s|.*/||; s/_${action}\.sql$//; s/_to_/ /" | tr ' ' '\n' | sort -Vu | paste -sd' ')"; return; }
+  [ -n "$hops" ] || { error "no $action hops from $from${to:+ to $to}. Versions with $action scripts: $(find "$sql" -name "*_$action.sql" | sed -E "s|.*/||; s/_${action}\.sql$//; s/_to_/ /" | tr ' ' '\n' | sort -Vu | paste -sd' ' -)"; return; }
 
   # db-hops.sh gives each hop as its file name has it, in the order to run them. A rollback hop "a b" goes from b to a.
   # The lines are written oldest first, for a rollback too, so that its lines are the upgrade's with the action changed.
@@ -208,7 +208,7 @@ list_hops() { # list_hops <database> <repo>
     # A hop that skips a release of the repo which had database changes of its own may leave them out
     for tag in $(skipped "$a" "$b" "$repo"); do
       if own="$(fetch "$repo" "$tag")"; then
-        own="$(find "$own/db_upgrade_scripts/$db/sql" -name "*_to_${tag#v}_upgrade.sql" 2> /dev/null | sed 's|.*/||; s/_upgrade\.sql$//' | paste -sd' ')"
+        own="$(find "$own/db_upgrade_scripts/$db/sql" -name "*_to_${tag#v}_upgrade.sql" 2> /dev/null | sed 's|.*/||; s/_upgrade\.sql$//' | paste -sd' ' -)"
         [ -z "$own" ] || checks+="    CHECK: the hop from $a to $b skips release $tag, which has its own scripts ($own): check that the hop includes its changes"$'\n'
       else
         checks+="    CHECK: the hop from $a to $b skips release $tag, which could not be fetched: check that it had no database changes"$'\n'
@@ -251,7 +251,7 @@ while read -r db repo <&3; do
   echo "Checking $db ..." >&2
   list_hops "$db" "$repo"
 done 3<<< "$(repos)"
-[ "$found" = true ] || { echo "ERROR: no such database: $database. Databases: $(repos | cut -d' ' -f1 | paste -sd' ')" >&2; exit 1; }
+[ "$found" = true ] || { echo "ERROR: no such database: $database. Databases: $(repos | cut -d' ' -f1 | paste -sd' ' -)" >&2; exit 1; }
 
 echo >&2
 [ -n "$output" ] || printf '%s' "$csv"

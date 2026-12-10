@@ -33,7 +33,11 @@ Runs one Job for each database listed in `upgrade.csv`, which fetches the databa
 ## Security and limits
 * The Jobs run as user 1001, not root, with all capabilities dropped, the `RuntimeDefault` seccomp profile and a read-only root filesystem. The scripts are cloned into `/tmp`, an `emptyDir`. No ServiceAccount token is mounted, as the Jobs don't use the Kubernetes API.
 * Passwords come only from the Secrets.
-* `activeDeadlineSeconds` stops a Job that runs longer than that, so that it doesn't keep running and holding locks after Helm stops waiting. `deploy/postgres-upgrade.sh` sets it to match Helm's `--timeout`. It is unset by default.
+* `activeDeadlineSeconds` stops a Job that runs longer than that, so that it doesn't keep running after Helm stops waiting. `deploy/postgres-upgrade.sh` sets it to match Helm's `--timeout`. It is unset by default. Stopping the Job ends `psql`, but **Postgres may go on running the statement it was in, and keep its locks**, until it notices the client is gone. Before running the database again, check that nothing of the Job is still running on it, and cancel it if needed:
+  ```
+  SELECT pid, state, now() - query_start AS running_for, left(query, 80) FROM pg_stat_activity WHERE datname = '<database>';
+  SELECT pg_cancel_backend(<pid>);
+  ```
 
 ## Running hops again
 Nothing checks the version a database is actually at: a hop runs whatever its SQL file says, and **a hop that is run twice can damage the database.** The chart only avoids running a database again when nothing about it has changed. A database's Job runs its lines again when:
@@ -44,7 +48,7 @@ Nothing checks the version a database is actually at: a hop runs whatever its SQ
 So once a database's hops are done, remove its lines from `upgrade.csv` before running the chart again, and check the plan release's output before each real run.
 
 ## If an upgrade fails
-The Job's log says which hop failed. Check the database, since that hop may be partly applied. Then remove the hops that are done from `upgrade.csv` and run the chart again. If the first hop failed, or the Job was stopped by `activeDeadlineSeconds`, there may be nothing to remove, so change `attempt` of that database instead (for example to `2`). Databases whose settings and lines haven't changed are not run again.
+The Job's log says which hop failed. Check the database, since that hop may be partly applied. Then remove the hops that are done from `upgrade.csv` and run the chart again. If the first hop failed, or the Job was stopped by `activeDeadlineSeconds` (check for a statement still running first, see [Security and limits](#security-and-limits)), there may be nothing to remove, so change `attempt` of that database instead (for example to `2`). Databases whose settings and lines haven't changed are not run again.
 
 A Job can't be changed once it is created. So if you change `image`, `resources`, `nodeSelector`, `tolerations` or the security contexts and run the chart again while a database that is done still has its lines in `upgrade.csv`, Helm fails with `spec.template: field is immutable` for that database. The Jobs of databases with new lines may already have been created, so check them. Remove the lines of the databases that are done, as above, and run it again. A new image doesn't make finished Jobs run again, as that would repeat hops that are done.
 

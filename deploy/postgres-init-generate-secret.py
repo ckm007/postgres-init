@@ -32,6 +32,7 @@ data:
 """
     # Readable only by you, as it holds a password
     fd = os.open(file_name, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.fchmod(fd, 0o600)  # an existing file keeps its old mode otherwise
     with os.fdopen(fd, "w") as file:
         file.write(content)
     print(f"Wrote {file_name} (Secret {secret_name} in namespace {namespace})")
