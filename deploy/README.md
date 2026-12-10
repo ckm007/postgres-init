@@ -50,30 +50,34 @@ To initialized a specific db disable init of all others in `postgres-init-values
   psql -h <HOSTNAME> -p <PORT-NUMBER> -U <USERNAME> -f <BACKUP_FILE_NAME>.dump
   ```
 ### DB Commons secret and postgres-postgresql secret creation
+`postgres-init-generate-secret.py` asks for two passwords, without showing them, and writes the Secrets that the charts read as YAML files, readable only by you:
+* `postgres-postgresql.yaml`: key `postgres-password`, the password of the Postgres superuser (or admin user).
+* `db-common-secrets.yaml`: key `db-dbuser-password`, the password of the MOSIP DB users.
 
-* Base64 Encoding and YAML Creation Script:
-
-This script prompts the user for a password, encodes it in Base64, and generates a YAML file with the encoded password as a secret.
-
-#### Prerequisites:
-
-- Python 3.x installed
-
-#### Usage:
-
-1. Run the script:
+It needs Python 3. Run it, and apply the files, in the namespace that the other scripts use (`NS`, default `postgres`):
 ```
-python3 postgres-init-generate-secret.py
-```
-2. Enter the password when prompted.
-3. The script will create a ``db-common-secrets.yaml`` and ``postgres-postgresql.yaml``file in the same directory, containing the encoded password as a secret.
-4. Then after the yaml file is created run the command:
-```
+NS=postgres python3 postgres-init-generate-secret.py
 kubectl create ns postgres
-kubectl apply -f db-common-secrets.yaml
 kubectl apply -f postgres-postgresql.yaml
+kubectl apply -f db-common-secrets.yaml   # only where postgres-init isn't installed, see below
+rm postgres-postgresql.yaml db-common-secrets.yaml
 ```
-5. After running the above command ``db-common-secrets`` and ``postgres-postgresql`` will be created as ``secrets`` in ``postgres`` namespace.
+* `postgres-postgresql` is created by `postgres-install.sh` when Postgres is installed in the cluster. Apply it yourself only for an [external Postgres](#using-an-external-postgres).
+* `db-common-secrets` is created by the `postgres-init` chart, from `dbUserPasswords.dbuserPassword` in `postgres-init-values.yaml`, or a random password. If you apply it first, installing `postgres-init` fails, as the Secret already exists. Apply it only to upgrade DBs that were created without this chart.
+
+### Using an external Postgres
+For a Postgres server outside the cluster, such as Amazon RDS, Azure Database for PostgreSQL, Google Cloud SQL or a VM. The init and upgrade steps work against any Postgres 16 server that the cluster can reach.
+
+1. **Skip `postgres-install.sh`**: it installs Postgres in the cluster.
+2. **Create the namespace and the `postgres-postgresql` Secret yourself**, with the password of the server's admin user, as [above](#db-commons-secret-and-postgres-postgresql-secret-creation). `db-common-secrets` is created by `postgres-init` as usual.
+3. **In `postgres-init-values.yaml`**, set `host`, `port` and `su.user` of each DB to the server and its admin user.
+4. **In `postgres-upgrade-values.yaml`**, set `databaseDefaults.host`, `port` and `su.user` the same way, or per DB under `databases.<db>`.
+5. **Run** `postgres-init.sh` and `postgres-upgrade.sh` with `NS=<namespace>`, as usual.
+
+Notes:
+* **The admin user of a managed service is not a real superuser** (`rds_superuser` on RDS, `azure_pg_admin` on Azure). Some init or upgrade SQL may fail with it, such as changing an object's owner or creating an extension. Run the check-only step first, and test the upgrade on a copy of the DB.
+* **Network:** the Jobs run without an Istio sidecar, so mesh egress rules don't apply to them. A Kubernetes NetworkPolicy, and the server's firewall or security group, must allow the cluster to reach the DB host and port.
+* **TLS:** the Jobs' `psql` uses its default, `sslmode=prefer`: it uses TLS when the server offers it, so a server that requires TLS works, but it doesn't check the server's certificate. Checking it (`sslmode=verify-full` with a CA) is not supported yet.
 
 ### DB Upgrade
 * Used to upgrade the schemas and required data from one MOSIP version to another.
