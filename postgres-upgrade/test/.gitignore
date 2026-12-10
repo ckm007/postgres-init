@@ -1,0 +1,2 @@
+# upgrade.csv, rollback.csv and other lists made by ../list-hops.sh for local tests: not committed
+*.csv

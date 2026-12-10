@@ -2,13 +2,11 @@
 # This is a YAML-formatted file.
 # Declare variables to be passed into your templates.
 
-replicaCount: 1
-
 image:
   repository: mosipdev/postgres-upgrade
   pullPolicy: Always
   # Overrides the image tag whose default is the chart appVersion.
-  tag: release-1.2.0.1
+  tag: develop
 
 imagePullSecrets: []
 nameOverride: ""
@@ -17,80 +15,135 @@ fullnameOverride: ""
 serviceAccount:
   # Specifies whether a service account should be created
   create: true
-  # Annotations to add to the service account
-  annotations: {}
   # The name of the service account to use.
   # If not set and create is true, a name is generated using the fullname template
   name: ""
+  # The Jobs don't use the Kubernetes API, so no token is mounted
+  automount: false
 
-jobAnnotations: {}
+jobSecurityContext:
+  seccompProfile:
+    type: RuntimeDefault
 
-jobSecurityContext: {}
-  # fsGroup: 2000
-
-securityContext: {}
-  # capabilities:
-  #   drop:
-  #   - ALL
-  # readOnlyRootFilesystem: true
-  # runAsNonRoot: true
-  # runAsUser: 1000
-
-service:
-  type: ClusterIP
-  port: 80
-
-ingress:
-  enabled: false
-  annotations: {}
-    # kubernetes.io/ingress.class: nginx
-    # kubernetes.io/tls-acme: "true"
-  hosts:
-    - host: chart-example.local
-      paths: []
-  tls: []
-  #  - secretName: chart-example-tls
-  #    hosts:
-  #      - chart-example.local
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 1001
+  runAsGroup: 1001
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true   # the Job writes only to /tmp, an emptyDir
+  capabilities:
+    drop:
+      - ALL
 
 resources: {}
-  # We usually recommend not to specify default resources and to leave this as a conscious
-  # choice for the user. This also increases chances charts run on environments with little
-  # resources, such as Minikube. If you do want to specify resources, uncomment the following
-  # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
-  # limits:
-  #   cpu: 100m
-  #   memory: 128Mi
-  # requests:
-  #   cpu: 100m
-  #   memory: 128Mi
 
+## Where the Jobs' pods run, for example on dedicated or tainted nodes:
+## nodeSelector:
+##   kubernetes.io/os: linux
+## tolerations:
+##   - key: dedicated
+##     operator: Equal
+##     value: db
+##     effect: NoSchedule
 nodeSelector: {}
-
 tolerations: []
 
-affinity: {}
+## Stops a Job that runs longer than this many seconds, for example when Helm's --timeout has run out and the Job
+## would otherwise keep running. Unset: no limit. A Job that is stopped has failed. Postgres may still be running its
+## last statement and holding its locks, and the hop may be partly applied: check the database (pg_stat_activity), as
+## the README's "Security and limits" says, then follow "If an upgrade fails".
+activeDeadlineSeconds: ""
 
-## Some common set of users are created across all postgres servers with same password.  TODO: change this later.
-## These user names are currently hardcoded in the sql scripts, so can't change from here.
-dbUserPasswords:
-  dbuserPassword: ""
-
-## Superuser secret is required to setup DB. It is assumed that the secret was created while creating
-## DB server(s) and is available in the same namespace.
-## host: It could be in-cluster service name of postgres if running as pods inside cluster.
-## su.user: Assumed 'postgres'. Change manually if you have given a different postgres superuser name
-## su.secret.name: Default name 'postgres-postgresql' if you install bitnami postgres within cluster.
-## su.secret.key: Default key 'postgres-password' if you install bitnami postgres within cluster.
-## dml: whether dml is available to be loaded 0/1. Refer SQL scripts in module repos.
-
-database:
-  enabled: true
-  host: ''
-  port: ''
-  plangcode: ''
+## Settings used by every database. Any of them can also be set on a single database below.
+##
+## su.secret:     existing Secret with the superuser password.
+## dbUser.secret: existing Secret with the password given to DB users that an upgrade creates.
+##                The default is the Secret created by the postgres-init chart.
+databaseDefaults:
+  host: "postgres-postgresql"
+  port: 5432
+  defaultDb: postgres
+  primaryLanguageCode: eng
   su:
     user: postgres
-    su_password: ''
-  dbu:
-    dbu_password: ''
+    secret:
+      name: postgres-postgresql
+      key: postgres-password
+  dbUser:
+    secret:
+      name: db-common-secrets
+      key: db-dbuser-password
+
+## Contents of upgrade.csv: the hops to run, one per line, as <database>,<from>,<to>,<upgrade|rollback>.
+## Set it with: --set-file upgradeCsv=upgrade.csv
+## One Job runs for each database that has lines in it.
+upgradeCsv: ""
+
+## Set to true to only check upgradeCsv, and that the SQL files it needs exist. The databases are not touched.
+planOnly: false
+
+## Any value that differs from the last run's, such as the time, makes every Job run again. deploy/postgres-upgrade.sh
+## sets it for the check-only release, so that each check runs afresh. Don't set it for a real upgrade, as it would
+## run the hops that are done again.
+planRun: ""
+
+## Each database's settings.
+##
+## enabled:    Set to false to skip this database, even if upgrade.csv has lines for it. Default: true.
+## repoUrl:    Git repo URL containing the db_upgrade_scripts/ folder.
+## branch:     Git branch or tag to fetch. Defaults to the tag of the newest version in the database's lines of
+##             upgrade.csv: v1.3.1 for an upgrade to 1.3.1, or for a rollback from it.
+## scriptsDir: Folder inside db_upgrade_scripts/, which is also the database's name in upgrade.csv. Defaults to
+##             the database's key here.
+## attempt:    A Job runs again only when its database's settings or lines in upgrade.csv change. To retry without
+##             changing them, change this to any other value.
+databases:
+  mosip_kernel:
+    repoUrl: https://github.com/mosip/commons.git
+
+  mosip_prereg:
+    repoUrl: https://github.com/mosip/pre-registration.git
+
+  mosip_regprc:
+    repoUrl: https://github.com/mosip/registration.git
+
+  mosip_credential:
+    repoUrl: https://github.com/mosip/id-repository.git
+
+  mosip_idmap:
+    repoUrl: https://github.com/mosip/id-repository.git
+
+  mosip_idrepo:
+    repoUrl: https://github.com/mosip/id-repository.git
+
+  mosip_ida:
+    repoUrl: https://github.com/mosip/id-authentication.git
+
+  mosip_pms:
+    repoUrl: https://github.com/mosip/partner-management-services.git
+
+  mosip_master:
+    repoUrl: https://github.com/mosip/admin-services.git
+
+  mosip_keymgr:
+    repoUrl: https://github.com/mosip/keymanager.git
+
+  mosip_audit:
+    repoUrl: https://github.com/mosip/audit-manager.git
+
+  mosip_resident:
+    repoUrl: https://github.com/mosip/resident-services.git
+
+  mosip_hotlist:
+    repoUrl: https://github.com/mosip/admin-services.git
+
+  mosip_otp:
+    repoUrl: https://github.com/mosip/otp-manager.git
+
+  mosip_digitalcard:
+    repoUrl: https://github.com/mosip/digital-card-service.git
+
+  mosip_toolkit:
+    enabled: false
+    repoUrl: https://github.com/mosip/mosip-compliance-toolkit.git
+    ## Upgrades from before 1.3.0 are not supported: one hop's SQL reads the superuser password from upgrade.properties.

@@ -60,3 +60,50 @@ Create the name of the service account to use
 {{- end }}
 {{- end }}
 
+{{/*
+Settings of one database: databaseDefaults overridden by databases.<key>, with its lines of upgradeCsv, as YAML.
+Usage: include "postgres-upgrade.database" (dict "key" $dbKey "root" $) | fromYaml
+
+resourceName ends in a hash of these settings. Changing a database's settings therefore creates a new
+Job (a Job can't be changed in place), and a helm upgrade doesn't run the other databases' Jobs again.
+*/}}
+{{- define "postgres-upgrade.database" -}}
+{{- $db := mustMergeOverwrite (deepCopy .root.Values.databaseDefaults) (deepCopy (index .root.Values.databases .key)) -}}
+{{- $_ := set $db "scriptsDir" (default .key $db.scriptsDir) -}}
+{{- if not (hasKey $db "enabled") -}}
+{{- $_ := set $db "enabled" true -}}
+{{- end -}}
+{{- if not $db.repoUrl -}}
+{{- fail (printf "databases.%s.repoUrl is required" .key) -}}
+{{- end -}}
+{{- $lines := list -}}
+{{- range splitList "\n" .root.Values.upgradeCsv -}}
+{{- $line := . | nospace -}}
+{{- if eq (first (splitList "," $line)) $db.scriptsDir -}}
+{{- $lines = append $lines $line -}}
+{{- end -}}
+{{- end -}}
+{{- $_ := set $db "upgradeCsv" (join "\n" $lines) -}}
+{{- $_ := set $db "planOnly" .root.Values.planOnly -}}
+{{- if .root.Values.planRun -}}
+{{- $_ := set $db "planRun" (toString .root.Values.planRun) -}}
+{{- end -}}
+{{- $_ := set $db "resourceName" (printf "db-%s-upgrade-%s" (.key | replace "_" "-") (toJson $db | sha256sum | trunc 8)) -}}
+{{- toYaml $db -}}
+{{- end }}
+
+{{/*
+Fails if upgradeCsv has a line for a database that isn't under databases, so that no line is silently ignored.
+*/}}
+{{- define "postgres-upgrade.checkCsv" -}}
+{{- $known := list -}}
+{{- range $key, $db := .Values.databases -}}
+{{- $known = append $known (default $key $db.scriptsDir) -}}
+{{- end -}}
+{{- range splitList "\n" .Values.upgradeCsv -}}
+{{- $line := . | nospace -}}
+{{- if and $line (not (has (first (splitList "," $line)) $known)) -}}
+{{- fail (printf "upgradeCsv: no such database in values.yaml: %s" $line) -}}
+{{- end -}}
+{{- end -}}
+{{- end }}

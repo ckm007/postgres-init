@@ -1,0 +1,9 @@
+## The databases to upgrade, and their hops, are listed in upgrade.csv. The git repo and branch that each database's
+## scripts are fetched from come from the chart's values.yaml; override them here if needed, for example:
+##   databases:
+##     mosip_kernel:
+##       branch: v1.3.1
+databaseDefaults:
+  host: "postgres-postgresql"
+  port: 5432
+  primaryLanguageCode: eng

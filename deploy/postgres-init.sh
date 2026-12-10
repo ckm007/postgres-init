@@ -1,23 +1,26 @@
 #!/bin/bash
 # Script to initialize the DB. 
-## Usage: ./init_db.sh [kubeconfig]
+## Usage: ./postgres-init.sh [kubeconfig]
+##   NS=postgres-test ./postgres-init.sh           the namespace of Postgres (default: postgres)
+##   VALUES=my-values.yaml ./postgres-init.sh      the values file (default: postgres-init-values.yaml)
 
 if [ $# -ge 1 ] ; then
   export KUBECONFIG=$1
 fi
 
 function initialize_db() {
-  NS=postgres
+  NS="${NS:-postgres}"
+  VALUES="${VALUES:-postgres-init-values.yaml}"
   CHART_VERSION=0.0.1-develop
   helm repo update
   while true; do
-      read -p "CAUTION: all existing data will be lost. Are you sure?(Y/n)" yn
+      read -p "CAUTION: all existing data in namespace $NS will be lost. Are you sure?(Y/n)" yn
       if [ $yn = "Y" ]
         then
           echo Removing any existing installation
           helm -n $NS delete postgres-init || true
           echo Initializing DB
-          helm -n $NS install postgres-init mosip/postgres-init -f postgres-init-values.yaml --version $CHART_VERSION --wait --wait-for-jobs
+          helm -n $NS install postgres-init mosip/postgres-init -f "$VALUES" --version $CHART_VERSION --wait --wait-for-jobs
           break
         else
           break
