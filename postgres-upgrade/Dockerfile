@@ -1,4 +1,4 @@
-FROM postgres
+FROM postgres:16
 
 ARG SOURCE
 ARG COMMIT_HASH

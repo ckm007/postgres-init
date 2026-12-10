@@ -81,7 +81,9 @@ kubectl apply -f postgres-postgresql.yaml
 * Install in required Kubernetes cluster using below mentioned steps:
 #### Pre-requisites for upgrade
 * Take a backup of the DBs.
-* The cluster can reach the git repos that hold the upgrade scripts.
+* Plan a maintenance window and scale down the services that use the DBs: each hop ends all connections to its DB, and the DBs are upgraded at the same time.
+* The cluster can reach the git repos that hold the upgrade scripts (GitHub, or an internal mirror set as `repoUrl`).
+* Once a DB's hops are done, remove its lines from `upgrade.csv`. Nothing checks the version a DB is at, and a hop that is run twice can damage it. See [Running hops again](../helm/postgres-upgrade/README.md#running-hops-again).
 * Secrets `postgres-postgresql` and `db-common-secrets` exist in the `postgres` namespace.
 * Prepare `upgrade.csv` as described [below](#prepare-upgradecsv).
 * In `postgres-upgrade-values.yaml`, review the DB host, port and primary language.

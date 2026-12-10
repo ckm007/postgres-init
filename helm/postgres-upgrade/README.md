@@ -3,6 +3,8 @@
 Runs one Job for each database listed in `upgrade.csv`, which fetches the database's upgrade scripts from git and runs them. A database with `databases.<database>.enabled: false` is skipped, even if `upgrade.csv` lists it. `enabled` defaults to `true`, except for `mosip_toolkit`, whose upgrades are not supported yet.
 
 * Make sure Postgres server(s) are running, and take a backup.
+* Plan a maintenance window, and scale down the services that use the databases. Each service's `upgrade.sh` ends all connections to its database before each hop, and every database's Job starts at the same time.
+* The Jobs clone the upgrade scripts from git, so the cluster must be able to reach GitHub, or the repos set as `databases.<database>.repoUrl`. In a cluster without internet access, point `repoUrl` at an internal mirror that has the same tags.
 * Make sure these Secrets exist in the namespace. Both names can be changed under `databaseDefaults`.
   * `postgres-postgresql`: superuser password
   * `db-common-secrets`: password for DB users, created by the `postgres-init` chart
@@ -27,6 +29,14 @@ Runs one Job for each database listed in `upgrade.csv`, which fetches the databa
   $ helm -n postgres upgrade --install postgres-upgrade mosip/postgres-upgrade -f <your values file> --set-file upgradeCsv=upgrade.csv
   ```
 * Once a database is upgraded, remove its lines from `upgrade.csv`, so that a later run can't repeat its upgrade.
+
+## Running hops again
+Nothing checks the version a database is actually at: a hop runs whatever its SQL file says, and **a hop that is run twice can damage the database.** The chart only avoids running a database again when nothing about it has changed. A database's Job runs its lines again when:
+* its lines in `upgrade.csv` change;
+* its `attempt` changes;
+* any of its settings change, including those under `databaseDefaults`, such as `host`, `port`, `primaryLanguageCode` or the Secret names. A change there runs every database's lines again.
+
+So once a database's hops are done, remove its lines from `upgrade.csv` before running the chart again, and check the plan release's output before each real run.
 
 ## If an upgrade fails
 The Job's log says which hop failed. Check the database, since that hop may be partly applied. Then remove the hops that are done from `upgrade.csv` and run the chart again. If the first hop failed, there is nothing to remove, so change `attempt` of that database instead (for example to `2`). Databases whose settings and lines haven't changed are not run again.
