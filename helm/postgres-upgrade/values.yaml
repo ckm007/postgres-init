@@ -18,19 +18,29 @@ serviceAccount:
   # The name of the service account to use.
   # If not set and create is true, a name is generated using the fullname template
   name: ""
+  # The Jobs don't use the Kubernetes API, so no token is mounted
+  automount: false
 
-jobSecurityContext: {}
+jobSecurityContext:
+  seccompProfile:
+    type: RuntimeDefault
 
 securityContext:
   runAsNonRoot: true
   runAsUser: 1001
   runAsGroup: 1001
   allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true   # the Job writes only to /tmp, an emptyDir
   capabilities:
     drop:
       - ALL
 
 resources: {}
+
+## Stops a Job that runs longer than this many seconds, for example when Helm's --timeout has run out and the Job
+## would otherwise keep running and holding locks. Unset: no limit. A Job that is stopped has failed: check the
+## database, as its last hop may be partly applied, then follow "If an upgrade fails" in the README.
+activeDeadlineSeconds: ""
 
 ## Settings used by every database. Any of them can also be set on a single database below.
 ##

@@ -3,14 +3,20 @@
 {{- $db := include "postgres-upgrade.database" (dict "key" $dbKey "root" $) | fromYaml }}
 {{- if and $db.enabled $db.upgradeCsv }}
 ---
+# Don't add ttlSecondsAfterFinished: Helm would create a deleted Job again on the next helm upgrade, and run hops that
+# are done again. The hashed Job names rely on finished Jobs staying.
 apiVersion: batch/v1
 kind: Job
 metadata:
   name: {{ $db.resourceName }}
+  namespace: {{ $.Release.Namespace }}
   labels:
     {{- include "postgres-upgrade.labels" $ | nindent 4 }}
 spec:
   backoffLimit: 0
+  {{- with $.Values.activeDeadlineSeconds }}
+  activeDeadlineSeconds: {{ . }}
+  {{- end }}
   template:
     metadata:
       labels:
@@ -23,6 +29,7 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "postgres-upgrade.serviceAccountName" $ }}
+      automountServiceAccountToken: {{ $.Values.serviceAccount.automount }}
       securityContext:
         {{- toYaml $.Values.jobSecurityContext | nindent 8 }}
       restartPolicy: Never  # This is one time job
@@ -35,6 +42,9 @@ spec:
           resources:
             {{- toYaml $.Values.resources | nindent 12 }}
           env:
+            # The root filesystem is read-only: git and psql write only to /tmp
+            - name: HOME
+              value: /tmp
             - name: SU_USER_PWD
               valueFrom:
                 secretKeyRef:
@@ -51,5 +61,11 @@ spec:
           envFrom:
             - configMapRef:
                 name: {{ $db.resourceName }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
 {{- end }}
 {{- end }}

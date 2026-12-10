@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Works out the hops that take a database from one version to another, from the SQL files available.
 ## Usage: ./db-hops.sh <sql dir> <current version> <target version> [upgrade|rollback]
 #

@@ -89,14 +89,15 @@ results=()
 while read -r db repo enabled; do
   if [ -n "$ONLY" ] && ! [[ " $ONLY " == *" $db "* ]]; then continue; fi
   log="$LOG_DIR/${mode}_${db}.log"
-  if [ "$enabled" = "unknown" ]; then results+=("$db|FAIL|not in values.yaml of the chart|$log"); echo "SKIP  $db (not in the chart)"; continue; fi
+  if [ "$enabled" = "unknown" ]; then results+=("$db|FAIL|not in values.yaml of the chart|$log"); echo "FAIL  $db (not in the chart)"; continue; fi
   if [ "$enabled" = "false" ]; then results+=("$db|SKIP|enabled: false in the chart|-"); echo "SKIP  $db (enabled: false)"; continue; fi
   branch=""
   for b in $BRANCHES; do [ "${b%%=*}" = "$db" ] && branch="${b#*=}"; done
   echo "RUN   $db${branch:+ (branch $branch)}"
   start=$SECONDS
   # Service repos disagree on the name of the DB user's password, so set both
-  $DOCKER run --rm --name "mosip-upgrade-$db" --network "$NET" \
+  # Read-only, with a writable /tmp only, as in the chart
+  $DOCKER run --rm --name "mosip-upgrade-$db" --network "$NET" --read-only --tmpfs /tmp -e HOME=/tmp \
     -e GIT_REPO_URL="$repo" \
     -e GIT_BRANCH="$branch" \
     -e DB_SCRIPTS_DIR="$db" \
@@ -144,7 +145,7 @@ if [ "$fail" -gt 0 ]; then
     IFS='|' read -r db status detail log <<<"$r"
     [ "$status" = FAIL ] && [ -f "$log" ] || continue
     echo "--- $db ($log)"
-    grep -m1 -E '^=== ' <(tac "$log") | sed 's/^/  last hop started: /'
+    awk '/^=== /{last=$0} END{if (last) print last}' "$log" | sed 's/^/  last hop started: /'
     grep -m5 -E '^ERROR:|fatal:|(^|psql:.*: )(ERROR|FATAL):' "$log" | cut -c1-200 | sed 's/^/  /'
   done
   echo

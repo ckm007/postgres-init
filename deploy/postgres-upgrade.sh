@@ -25,7 +25,7 @@ function upgrade_db() {
       # The changing "planRun" makes the check run again each time, even for a database whose "attempt" is set.
       PLAN=postgres-upgrade-plan
       PLAN_OK=true
-      helm -n $NS upgrade --install $PLAN mosip/postgres-upgrade -f "$VALUES" --set-file upgradeCsv="$CSV" --set planOnly=true --set-string planRun="$(date +%s)" --version $CHART_VERSION --wait --wait-for-jobs --timeout 10m || PLAN_OK=false
+      helm -n $NS upgrade --install $PLAN mosip/postgres-upgrade -f "$VALUES" --set-file upgradeCsv="$CSV" --set planOnly=true --set-string planRun="$(date +%s)" --set activeDeadlineSeconds=600 --version $CHART_VERSION --wait --wait-for-jobs --timeout 10m || PLAN_OK=false
       kubectl -n $NS logs -l app.kubernetes.io/instance=$PLAN --prefix --tail=-1 --max-log-requests 20 || true
       if [ "$PLAN_OK" = false ]; then
         echo "The check failed, so nothing was upgraded. See the logs above."
@@ -34,7 +34,14 @@ function upgrade_db() {
       read -p "The check passed. Run the hops listed above in $NS?(Y/n) " yn
       [ "$yn" = "Y" ] || return 0
       echo Upgrading DB
-      helm -n $NS upgrade --install postgres-upgrade mosip/postgres-upgrade -f "$VALUES" --set-file upgradeCsv="$CSV" --version $CHART_VERSION --wait --wait-for-jobs --timeout 60m
+      # A Job still running when Helm stops waiting is stopped too, so that it doesn't keep holding locks.
+      UPGRADE_OK=true
+      helm -n $NS upgrade --install postgres-upgrade mosip/postgres-upgrade -f "$VALUES" --set-file upgradeCsv="$CSV" --set activeDeadlineSeconds=3600 --version $CHART_VERSION --wait --wait-for-jobs --timeout 60m || UPGRADE_OK=false
+      kubectl -n $NS logs -l app.kubernetes.io/instance=postgres-upgrade --prefix --tail=-1 --max-log-requests 20 || true
+      if [ "$UPGRADE_OK" = false ]; then
+        echo "The upgrade failed. See the logs above, and the chart README's \"If an upgrade fails\"."
+        exit 1
+      fi
   fi
   return 0
 }

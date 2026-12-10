@@ -30,6 +30,11 @@ Runs one Job for each database listed in `upgrade.csv`, which fetches the databa
   ```
 * Once a database is upgraded, remove its lines from `upgrade.csv`, so that a later run can't repeat its upgrade.
 
+## Security and limits
+* The Jobs run as user 1001, not root, with all capabilities dropped, the `RuntimeDefault` seccomp profile and a read-only root filesystem. The scripts are cloned into `/tmp`, an `emptyDir`. No ServiceAccount token is mounted, as the Jobs don't use the Kubernetes API.
+* Passwords come only from the Secrets.
+* `activeDeadlineSeconds` stops a Job that runs longer than that, so that it doesn't keep running and holding locks after Helm stops waiting. `deploy/postgres-upgrade.sh` sets it to match Helm's `--timeout`. It is unset by default.
+
 ## Running hops again
 Nothing checks the version a database is actually at: a hop runs whatever its SQL file says, and **a hop that is run twice can damage the database.** The chart only avoids running a database again when nothing about it has changed. A database's Job runs its lines again when:
 * its lines in `upgrade.csv` change;
@@ -39,7 +44,7 @@ Nothing checks the version a database is actually at: a hop runs whatever its SQ
 So once a database's hops are done, remove its lines from `upgrade.csv` before running the chart again, and check the plan release's output before each real run.
 
 ## If an upgrade fails
-The Job's log says which hop failed. Check the database, since that hop may be partly applied. Then remove the hops that are done from `upgrade.csv` and run the chart again. If the first hop failed, there is nothing to remove, so change `attempt` of that database instead (for example to `2`). Databases whose settings and lines haven't changed are not run again.
+The Job's log says which hop failed. Check the database, since that hop may be partly applied. Then remove the hops that are done from `upgrade.csv` and run the chart again. If the first hop failed, or the Job was stopped by `activeDeadlineSeconds`, there may be nothing to remove, so change `attempt` of that database instead (for example to `2`). Databases whose settings and lines haven't changed are not run again.
 
 A Job can't be changed once it is created. So if you change `image`, `resources` or the security contexts and run the chart again while a database that is done still has its lines in `upgrade.csv`, Helm fails with `spec.template: field is immutable` for that database. The Jobs of databases with new lines may already have been created, so check them. Remove the lines of the databases that are done, as above, and run it again. A new image doesn't make finished Jobs run again, as that would repeat hops that are done.
 

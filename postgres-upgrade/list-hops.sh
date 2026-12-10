@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Lists the hops that take a database from a version to the latest one, or to another version, as lines for
 # upgrade.csv. With -r, lists the rollback hops back to an older version instead. The scripts are looked for in the
 # tag of the newest version, as the upgrade job does, or in the latest release tag if no target is given.
@@ -188,7 +188,7 @@ list_hops() { # list_hops <database> <repo>
     grep -q "^ERROR: no $action route" "$work/hops.log" || { error "$(tr '\n' ' ' < "$work/hops.log")"; return; }
     unreachable+=" $version"
   done
-  [ -n "$hops" ] || { error "no $action hops from $from${to:+ to $to}. Versions with $action scripts: $(find "$sql" -name "*_$action.sql" -printf '%f\n' | sed -E "s/_${action}\.sql$//; s/_to_/ /" | tr ' ' '\n' | sort -Vu | paste -sd' ')"; return; }
+  [ -n "$hops" ] || { error "no $action hops from $from${to:+ to $to}. Versions with $action scripts: $(find "$sql" -name "*_$action.sql" | sed -E "s|.*/||; s/_${action}\.sql$//; s/_to_/ /" | tr ' ' '\n' | sort -Vu | paste -sd' ')"; return; }
 
   # db-hops.sh gives each hop as its file name has it, in the order to run them. A rollback hop "a b" goes from b to a.
   # The lines are written oldest first, for a rollback too, so that its lines are the upgrade's with the action changed.
@@ -208,7 +208,7 @@ list_hops() { # list_hops <database> <repo>
     # A hop that skips a release of the repo which had database changes of its own may leave them out
     for tag in $(skipped "$a" "$b" "$repo"); do
       if own="$(fetch "$repo" "$tag")"; then
-        own="$(find "$own/db_upgrade_scripts/$db/sql" -name "*_to_${tag#v}_upgrade.sql" -printf '%f\n' 2> /dev/null | sed 's/_upgrade\.sql$//' | paste -sd' ')"
+        own="$(find "$own/db_upgrade_scripts/$db/sql" -name "*_to_${tag#v}_upgrade.sql" 2> /dev/null | sed 's|.*/||; s/_upgrade\.sql$//' | paste -sd' ')"
         [ -z "$own" ] || checks+="    CHECK: the hop from $a to $b skips release $tag, which has its own scripts ($own): check that the hop includes its changes"$'\n'
       else
         checks+="    CHECK: the hop from $a to $b skips release $tag, which could not be fetched: check that it had no database changes"$'\n'

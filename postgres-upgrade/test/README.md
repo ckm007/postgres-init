@@ -18,10 +18,16 @@ The upgrade from MOSIP 1.2.1.0 to 1.2.1.1 has been tested this way: [`deploy/upg
 The CSV files made here are not committed (see `.gitignore`).
 
 ## Prerequisites
-* Docker. The scripts use `sudo docker` if `docker` alone doesn't work, and ask for the `sudo` password at the start.
-* Access to GitHub: the scripts are fetched from the service repos when they run.
-* `git`, `curl` and `python3` with PyYAML.
-* Port 5432 free on the machine, or set `PG_PORT`.
+The upgrade itself runs in the `postgres-upgrade` image, which brings its own `bash`, `git` and `psql` (Postgres 16 client). So the machine running the test needs only what the scripts here and `list-hops.sh` use:
+
+| Needed | For |
+|---|---|
+| Linux, or macOS with bash 4+ first on the `PATH` (for example from Homebrew; the bash 3.2 that ships with macOS lacks `declare -A`) | All the scripts |
+| Docker. The scripts use `sudo docker` if `docker` alone doesn't work, and ask for the `sudo` password at the start. | Postgres 16, `postgres-init` and the upgrade image |
+| `git` 2.25 or later, and `curl` | `list-hops.sh`: release tags and scripts from GitHub, and the release versions from mosip-infra |
+| `python3` with PyYAML | Reading the charts' `values.yaml` |
+| Access to GitHub, raw.githubusercontent.com and Docker Hub | Scripts are fetched when they run; images are pulled, and the image build installs packages |
+| Port 5432 free, or set `PG_PORT` | The local Postgres |
 
 Run everything from this directory:
 ```sh

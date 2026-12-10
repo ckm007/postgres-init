@@ -84,12 +84,12 @@ kubectl apply -f postgres-postgresql.yaml
 * Plan a maintenance window and scale down the services that use the DBs: each hop ends all connections to its DB, and the DBs are upgraded at the same time.
 * The cluster can reach the git repos that hold the upgrade scripts (GitHub, or an internal mirror set as `repoUrl`).
 * Once a DB's hops are done, remove its lines from `upgrade.csv`. Nothing checks the version a DB is at, and a hop that is run twice can damage it. See [Running hops again](../helm/postgres-upgrade/README.md#running-hops-again).
-* Secrets `postgres-postgresql` and `db-common-secrets` exist in the `postgres` namespace.
+* Secrets `postgres-postgresql` and `db-common-secrets` exist in the namespace the upgrade runs in: `postgres`, or the one given with `NS`.
 * Prepare `upgrade.csv` as described [below](#prepare-upgradecsv).
 * In `postgres-upgrade-values.yaml`, review the DB host, port and primary language.
 * If an upgrade fails, refer to the [chart README](../helm/postgres-upgrade/README.md#if-an-upgrade-fails).
 #### Prepare upgrade.csv
-`upgrade.csv` lists the hops to run, one per line, as `<database>,<from>,<to>,<upgrade|rollback>`, oldest first. A rollback's lines are the upgrade's with the action changed, and are run from the last line up. The one here is for MOSIP 1.2.1.0 to 1.2.1.1 (13 hops), made with `list-hops.sh -o upgrade.csv -t 1.2.1.0 all -t 1.2.1.1` and tested as described in [the test README](../postgres-upgrade/test/README.md). Prepare your own with `list-hops.sh`.
+`upgrade.csv` lists the hops to run, one per line, as `<database>,<from>,<to>,<upgrade|rollback>`, oldest first. A rollback's lines are the upgrade's with the action changed, and are run from the last line up. The one here is for MOSIP 1.2.1.0 to 1.2.1.1 (13 hops), made with `list-hops.sh -o upgrade.csv -t 1.2.1.0 all -t 1.2.1.1` and tested as described in [the test README](../postgres-upgrade/test/README.md). Prepare your own with `list-hops.sh`. It runs on Linux, or on macOS with bash 4+, and needs `git` 2.25+, `curl` and access to GitHub.
 
 ##### How list-hops.sh works
 * **With `all`**, the from version of each DB is read from `deployment/v3/external/postgres/init_values.yaml` in [mosip-infra](https://github.com/mosip/mosip-infra), at the tag given with `-t` (such as `-t 1.2.1.0`) or the branch given with `-b` (such as `-b release-1.2.2.x`). One of them is needed. Each DB has its own version in a platform release: in MOSIP 1.2.1.0, `mosip_kernel` is at 1.3.0 and `mosip_pms` at 1.2.2.2.
