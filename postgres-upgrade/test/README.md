@@ -123,7 +123,11 @@ The upgrade logs in `/tmp/mosip-db-upgrade-logs` are kept; remove them with `rm 
 A database with `enabled: false` in the chart's [values.yaml](../../helm/postgres-upgrade/values.yaml), such as `mosip_toolkit`, is skipped, as in the chart.
 
 ## If something fails
-* **A database fails during the upgrade or rollback:** read its log. Fix the cause, remove the lines of the hops that are done from the CSV (for a rollback, the last lines), and run it again for that database: `ONLY="<database>" ./mosip-postgres-upgrade.sh`. Or start again from clean databases with `FORCE=1 ./mosip-postgres-setup.sh`.
+* **A database fails during the upgrade or rollback:** read its log. Fix the cause, remove the lines of the hops that are done from the CSV (for a rollback, the last lines), and run it again for that database, with the same CSV:
+  * upgrade: `ONLY="<database>" ./mosip-postgres-upgrade.sh`
+  * rollback: `CSV=rollback.csv ONLY="<database>" ./mosip-postgres-upgrade.sh`
+
+  Or start again from clean databases with `FORCE=1 ./mosip-postgres-setup.sh`.
 * **`list-hops.sh` can't download from raw.githubusercontent.com:** it tries 8 times, each with a new connection, as one of GitHub's addresses has been seen not to answer. Run it again if it still fails.
 * **Ctrl-C** stops the whole run and removes the running upgrade container.
 * **Postgres doesn't start:** check that port 5432 is free, or set `PG_PORT`.

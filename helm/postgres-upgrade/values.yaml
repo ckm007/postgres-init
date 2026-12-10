@@ -60,6 +60,11 @@ upgradeCsv: ""
 ## Set to true to only check upgradeCsv, and that the SQL files it needs exist. The databases are not touched.
 planOnly: false
 
+## Any value that differs from the last run's, such as the time, makes every Job run again. deploy/postgres-upgrade.sh
+## sets it for the check-only release, so that each check runs afresh. Don't set it for a real upgrade, as it would
+## run the hops that are done again.
+planRun: ""
+
 ## Each database's settings.
 ##
 ## enabled:    Set to false to skip this database, even if upgrade.csv has lines for it. Default: true.

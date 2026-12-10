@@ -85,6 +85,9 @@ Job (a Job can't be changed in place), and a helm upgrade doesn't run the other 
 {{- end -}}
 {{- $_ := set $db "upgradeCsv" (join "\n" $lines) -}}
 {{- $_ := set $db "planOnly" .root.Values.planOnly -}}
+{{- if .root.Values.planRun -}}
+{{- $_ := set $db "planRun" (toString .root.Values.planRun) -}}
+{{- end -}}
 {{- $_ := set $db "resourceName" (printf "db-%s-upgrade-%s" (.key | replace "_" "-") (toJson $db | sha256sum | trunc 8)) -}}
 {{- toYaml $db -}}
 {{- end }}

@@ -43,7 +43,7 @@ ENV PRIMARY_LANGUAGE_CODE=eng
 COPY postgres-upgrade.sh ./
 
 # Change permissions of file inside working dir
-RUN chown -R ${container_user}:${container_user} /home/${container_user}/repos/
+RUN chown -R ${container_user_uid}:${container_user_gid} /home/${container_user}/repos/
 
 # Run as non-root user
 USER ${container_user_uid}:${container_user_gid}

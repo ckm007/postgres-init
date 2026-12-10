@@ -127,10 +127,14 @@ add_row() {
   table+="$(printf '%-18s %-10s %-10s %-5s %-8s %-15s %-7s %s' "$1" "$from" "$2" "$3" "$4" "$5" "$6" "$7")"$'\n'
 }
 
-# release_tags <repo>: the release versions of a repo (its tags such as v1.2.0, without the v), one per line, cached
+# release_tags <repo>: the release versions of a repo (its tags such as v1.2.0, without the v), one per line, cached.
+# Fails, and caches nothing, if the tags can't be listed.
 release_tags() {
   local file="$work/tags_$(printf '%s' "$1" | tr -c 'A-Za-z0-9' _)"
-  [ -f "$file" ] || git ls-remote --tags --refs "$1" 2> /dev/null | sed -nE 's|.*refs/tags/v?([0-9]+(\.[0-9]+)+)$|\1|p' | sort -Vu > "$file" || true
+  if [ ! -f "$file" ]; then
+    git ls-remote --tags --refs "$1" > "$file.all" 2> /dev/null || { rm -f "$file.all"; return 1; }
+    sed -nE 's|.*refs/tags/v?([0-9]+(\.[0-9]+)+)$|\1|p' "$file.all" | sort -Vu > "$file"; rm -f "$file.all"
+  fi
   cat "$file"
 }
 
@@ -189,6 +193,8 @@ list_hops() { # list_hops <database> <repo>
   # db-hops.sh gives each hop as its file name has it, in the order to run them. A rollback hop "a b" goes from b to a.
   # The lines are written oldest first, for a rollback too, so that its lines are the upgrade's with the action changed.
   route="$from"
+  release_tags "$repo" > /dev/null ||
+    checks+="    CHECK: could not list the release tags of $repo, so hops that skip a release were not checked"$'\n'
   while read -r a b; do
     if [ "$action" = upgrade ]; then csv+="$db,$a,$b,$action"$'\n'; else db_lines="$db,$a,$b,$action"$'\n'"${db_lines:-}"; fi
     count=$((count + 1))

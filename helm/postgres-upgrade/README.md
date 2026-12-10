@@ -19,7 +19,7 @@ Runs one Job for each database listed in `upgrade.csv`, which fetches the databa
   ```
 * Check the hops, without touching the databases. Use a release name of its own: in the `postgres-upgrade` release, switching `planOnly` on and off again would repeat upgrades that are already done.
   ```
-  $ helm -n postgres upgrade --install postgres-upgrade-plan mosip/postgres-upgrade -f <your values file> --set-file upgradeCsv=upgrade.csv --set planOnly=true --set-string databaseDefaults.attempt=$(date +%s) --wait --wait-for-jobs --timeout 10m
+  $ helm -n postgres upgrade --install postgres-upgrade-plan mosip/postgres-upgrade -f <your values file> --set-file upgradeCsv=upgrade.csv --set planOnly=true --set-string planRun=$(date +%s) --wait --wait-for-jobs --timeout 10m
   $ kubectl -n postgres logs -l app.kubernetes.io/instance=postgres-upgrade-plan --prefix --tail=-1 --max-log-requests 20
   ```
 * Run the helm chart
@@ -30,6 +30,8 @@ Runs one Job for each database listed in `upgrade.csv`, which fetches the databa
 
 ## If an upgrade fails
 The Job's log says which hop failed. Check the database, since that hop may be partly applied. Then remove the hops that are done from `upgrade.csv` and run the chart again. If the first hop failed, there is nothing to remove, so change `attempt` of that database instead (for example to `2`). Databases whose settings and lines haven't changed are not run again.
+
+A Job can't be changed once it is created. So if you change `image`, `resources` or the security contexts and run the chart again while a database that is done still has its lines in `upgrade.csv`, Helm fails with `spec.template: field is immutable` for that database. The Jobs of databases with new lines may already have been created, so check them. Remove the lines of the databases that are done, as above, and run it again. A new image doesn't make finished Jobs run again, as that would repeat hops that are done.
 
 ## Migrating from the earlier chart
 `upgrade.csv` has the same format as before, but is passed with `--set-file` instead of as a ConfigMap that you create. The `database:` values are no longer used:

@@ -83,7 +83,8 @@ mode="$(tr -d ' \t\r' < "$CSV" | awk -F, 'NF == 4 { print $4 }' | sort -u | past
 [ "$PLAN_ONLY" = "1" ] && mode="plan-$mode"
 say "[2/3] Running postgres-upgrade ($mode) for each DB in $CSV (logs in $LOG_DIR)"
 mkdir -p "$LOG_DIR"
-rm -f "$LOG_DIR"/"$mode"_*.log
+# A full run replaces the logs of the last one. With ONLY, the other databases' logs are kept.
+[ -n "$ONLY" ] || rm -f "$LOG_DIR"/"$mode"_*.log
 results=()
 while read -r db repo enabled; do
   if [ -n "$ONLY" ] && ! [[ " $ONLY " == *" $db "* ]]; then continue; fi

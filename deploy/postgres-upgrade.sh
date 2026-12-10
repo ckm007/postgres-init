@@ -22,10 +22,10 @@ function upgrade_db() {
     then
       echo "Checking upgrade.csv. The DBs are not touched."
       # A release of its own, since switching planOnly on and off in postgres-upgrade would repeat finished upgrades.
-      # The changing "attempt" makes the check run again each time.
+      # The changing "planRun" makes the check run again each time, even for a database whose "attempt" is set.
       PLAN=postgres-upgrade-plan
       PLAN_OK=true
-      helm -n $NS upgrade --install $PLAN mosip/postgres-upgrade -f "$VALUES" --set-file upgradeCsv="$CSV" --set planOnly=true --set-string databaseDefaults.attempt="$(date +%s)" --version $CHART_VERSION --wait --wait-for-jobs --timeout 10m || PLAN_OK=false
+      helm -n $NS upgrade --install $PLAN mosip/postgres-upgrade -f "$VALUES" --set-file upgradeCsv="$CSV" --set planOnly=true --set-string planRun="$(date +%s)" --version $CHART_VERSION --wait --wait-for-jobs --timeout 10m || PLAN_OK=false
       kubectl -n $NS logs -l app.kubernetes.io/instance=$PLAN --prefix --tail=-1 --max-log-requests 20 || true
       if [ "$PLAN_OK" = false ]; then
         echo "The check failed, so nothing was upgraded. See the logs above."

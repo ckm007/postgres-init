@@ -40,15 +40,21 @@ confirm() {
 if [ -n "$ONLY_DBS" ]; then
   say "Will DROP these databases on $PG_NAME: $ONLY_DBS"
   confirm || { echo "aborted"; exit 1; }
+  failed=""
   for DB in $ONLY_DBS; do
     echo "dropping $DB"
     $DOCKER exec "$PG_NAME" psql -U postgres -v ON_ERROR_STOP=0 -c \
       "select pg_terminate_backend(pid) from pg_stat_activity where datname='$DB' and pid<>pg_backend_pid();" >/dev/null 2>&1
-    $DOCKER exec "$PG_NAME" psql -U postgres -c "DROP DATABASE IF EXISTS \"$DB\";"
-    rm -f "$LOG_DIR/init_${DB}.log"
+    if $DOCKER exec "$PG_NAME" psql -U postgres -c "DROP DATABASE IF EXISTS \"$DB\";"; then
+      rm -f "$LOG_DIR/init_${DB}.log"
+    else
+      failed+=" $DB"
+    fi
   done
   if [ -n "$ROLES" ]; then
-    for R in $ROLES; do $DOCKER exec "$PG_NAME" psql -U postgres -c "DROP ROLE IF EXISTS \"$R\";"; done
+    for R in $ROLES; do
+      $DOCKER exec "$PG_NAME" psql -U postgres -c "DROP ROLE IF EXISTS \"$R\";" || failed+=" role:$R"
+    done
   else
     echo
     echo "Roles are not dropped automatically (names are set by each repo's db_scripts)."
@@ -58,6 +64,7 @@ if [ -n "$ONLY_DBS" ]; then
   say "Remaining databases"
   $DOCKER exec "$PG_NAME" psql -U postgres -tAc \
     "select datname from pg_database where datname like 'mosip\_%' or datname like 'inji\_%' order by 1"
+  [ -z "$failed" ] || { echo "ERROR: could not drop:$failed (is $PG_NAME running?)"; exit 1; }
   exit 0
 fi
 
@@ -76,10 +83,9 @@ fi
 
 confirm || { echo "aborted"; exit 1; }
 
-# ---------- leftover containers: init, and any other on the network (such as upgrade jobs) ----------
-stray=$( { $DOCKER ps -aq --filter "ancestor=$INIT_IMAGE"
-           $DOCKER network inspect "$NET" --format '{{range $id, $c := .Containers}}{{$c.Name}}{{"\n"}}{{end}}' 2>/dev/null |
-             grep -vx "$PG_NAME"; } | grep -v '^$' | sort -u)
+# ---------- leftover containers on the network, such as init and upgrade jobs; containers elsewhere are left alone ----------
+stray=$($DOCKER network inspect "$NET" --format '{{range $id, $c := .Containers}}{{$c.Name}}{{"\n"}}{{end}}' 2>/dev/null |
+          grep -vx "$PG_NAME" | grep -v '^$' | sort -u)
 if [ -n "$stray" ]; then
   say "Removing leftover containers"
   echo "$stray" | sed 's/^/  /'

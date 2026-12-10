@@ -134,8 +134,10 @@ kubectl apply -f postgres-postgresql.yaml
    ../postgres-upgrade/list-hops.sh -o upgrade.csv -t 1.2.1.0 all -t 1.2.1.1
    ```
 1. **Check the values in `upgrade.csv`.**
-   * Each DB's hops must match the table: its first hop starts at the version it is at now, and its last hop ends at the version you want.
-   * **Delete the hops that a DB is already past.** A DB that has taken a modular release since the platform release is ahead of the version the file starts it at. For example, if `mosip_pms` was at 1.2.2.2 in the platform release and has since been upgraded to 1.2.2.3, delete its `1.2.2.2,1.2.2.3` line. If it is already at the target version, delete all its lines. **A hop that is run twice can damage the DB.**
+   * Each DB's hops must match the table. The lines are listed oldest first, for a rollback too:
+     * **Upgrade:** the first line starts at the version the DB is at now, and the last line ends at the version you want.
+     * **Rollback:** the last line ends at the version the DB is at now, and the first line starts at the version you want. The hops run from the last line up.
+   * **Delete the hops that a DB is already past.** A DB that has taken a modular release since the platform release is ahead of the version the file starts it at. For example, if `mosip_pms` was at 1.2.2.2 in the platform release and has since been upgraded to 1.2.2.3, delete its `1.2.2.2,1.2.2.3` line. If it is already at the target version, delete all its lines. For a rollback, delete the last lines instead: those of hops above the version the DB is at now. **A hop that is run twice can damage the DB.**
    * Remove all the lines of DBs that you don't want to upgrade or roll back.
    * A rollback of `mosip_otp` to 1.2.0.1 (from before MOSIP 1.2.1.0) drops the DB, as it didn't exist in 1.2.0.1. Remove its lines unless that is what you want.
    * Commit or keep the file: it records what was run.
