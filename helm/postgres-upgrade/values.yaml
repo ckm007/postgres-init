@@ -37,6 +37,17 @@ securityContext:
 
 resources: {}
 
+## Where the Jobs' pods run, for example on dedicated or tainted nodes:
+## nodeSelector:
+##   kubernetes.io/os: linux
+## tolerations:
+##   - key: dedicated
+##     operator: Equal
+##     value: db
+##     effect: NoSchedule
+nodeSelector: {}
+tolerations: []
+
 ## Stops a Job that runs longer than this many seconds, for example when Helm's --timeout has run out and the Job
 ## would otherwise keep running and holding locks. Unset: no limit. A Job that is stopped has failed: check the
 ## database, as its last hop may be partly applied, then follow "If an upgrade fails" in the README.
