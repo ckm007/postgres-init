@@ -15,14 +15,17 @@ function upgrade_db() {
   NS="${NS:-postgres}"
   CSV="${CSV:-$here/upgrade.csv}"
   VALUES="${VALUES:-$here/values.yaml}"
-  [ -s "$CSV" ] || { echo "$CSV is missing or empty"; exit 1; }
+  # For messages: a default file by its name alone, a file given in CSV or VALUES as given
+  CSV_NAME="${CSV#"$here"/}"
+  VALUES_NAME="${VALUES#"$here"/}"
+  [ -s "$CSV" ] || { echo "$CSV_NAME is missing or empty"; exit 1; }
   CHART_VERSION=0.0.1-develop
   helm repo add mosip https://mosip.github.io/mosip-helm
   helm repo update
-  read -p "CAUTION: take a DB backup first. Namespace $NS: are $CSV and $VALUES set correctly, with only the hops to run in $CSV?(Y/n) " yn
+  read -p "CAUTION: take a DB backup first. Namespace $NS: are $CSV_NAME and $VALUES_NAME set correctly, with only the hops to run?(Y/n) " yn
   if [ "$yn" = "Y" ]
     then
-      echo "Checking upgrade.csv. The DBs are not touched."
+      echo "Checking $CSV_NAME. The DBs are not touched."
       # A release of its own, since switching planOnly on and off in postgres-upgrade would repeat finished upgrades.
       # The changing "planRun" makes the check run again each time, even for a database whose "attempt" is set.
       PLAN=postgres-upgrade-plan
