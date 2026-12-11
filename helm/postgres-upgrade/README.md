@@ -27,7 +27,7 @@ Runs one Job for each database listed in `upgrade.csv`, which fetches the databa
   ```
   $ helm repo add mosip https://mosip.github.io/mosip-helm
   ```
-* Check the hops, without touching the databases. Use a release name of its own: in the `postgres-upgrade` release, switching `planOnly` on and off again would repeat upgrades that are already done. The check's Jobs and ConfigMaps are named `db-<database>-plan-<hash>`, and the upgrade's `db-<database>-upgrade-<hash>`. The hash comes from the database's settings and its lines in `upgrade.csv`.
+* Check the hops, without touching the databases. Use a release name of its own: in the `postgres-upgrade` release, switching `planOnly` on and off again would repeat upgrades that are already done. The check's Jobs and ConfigMaps are named `db-<database>-plan-<hash>`, an upgrade's `db-<database>-upgrade-<hash>`, and a rollback's `db-<database>-rollback-<hash>`. The hash comes from the database's settings and its lines in `upgrade.csv`.
   ```
   $ helm -n postgres upgrade --install postgres-upgrade-plan mosip/postgres-upgrade -f <your values file> --set-file upgradeCsv=upgrade.csv --set planOnly=true --set-string planRun=$(date +%s) --wait --wait-for-jobs --timeout 10m
   $ kubectl -n postgres logs -l app.kubernetes.io/instance=postgres-upgrade-plan --prefix --tail=-1 --max-log-requests 20
