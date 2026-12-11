@@ -1,6 +1,14 @@
 # Postgres Upgrade
 
-Runs one Job for each database listed in `upgrade.csv`, which fetches the database's upgrade scripts from git and runs them. A database with `databases.<database>.enabled: false` is skipped, even if `upgrade.csv` lists it. `enabled` defaults to `true`, except for `mosip_toolkit`, whose upgrades are not supported yet.
+Runs one Job for each database listed in `upgrade.csv`, which fetches the database's upgrade scripts from git and runs them. A Job runs for a database only if it is enabled **and** has lines in `upgrade.csv`:
+
+| `databases.<database>.enabled` | Lines in `upgrade.csv` | Result |
+|---|---|---|
+| `true` | yes | A Job runs its hops |
+| `true` | no | Skipped: no Job, the database is not touched |
+| `false` | yes | Skipped: its lines are ignored |
+
+`enabled` defaults to `true`, except for `mosip_toolkit`, whose upgrades are not supported yet. A database is skipped without any message, so check that the plan step lists a Job for every database you expect. A line in `upgrade.csv` for a database that isn't under `databases` fails the install, so that a misspelt name isn't ignored.
 
 * Make sure Postgres server(s) are running, and take a backup.
 * Plan a maintenance window, and scale down the services that use the databases. Each service's `upgrade.sh` ends all connections to its database before each hop, and every database's Job starts at the same time.
@@ -19,7 +27,7 @@ Runs one Job for each database listed in `upgrade.csv`, which fetches the databa
   ```
   $ helm repo add mosip https://mosip.github.io/mosip-helm
   ```
-* Check the hops, without touching the databases. Use a release name of its own: in the `postgres-upgrade` release, switching `planOnly` on and off again would repeat upgrades that are already done.
+* Check the hops, without touching the databases. Use a release name of its own: in the `postgres-upgrade` release, switching `planOnly` on and off again would repeat upgrades that are already done. The check's Jobs and ConfigMaps are named `db-<database>-plan-<hash>`, and the upgrade's `db-<database>-upgrade-<hash>`. The hash comes from the database's settings and its lines in `upgrade.csv`.
   ```
   $ helm -n postgres upgrade --install postgres-upgrade-plan mosip/postgres-upgrade -f <your values file> --set-file upgradeCsv=upgrade.csv --set planOnly=true --set-string planRun=$(date +%s) --wait --wait-for-jobs --timeout 10m
   $ kubectl -n postgres logs -l app.kubernetes.io/instance=postgres-upgrade-plan --prefix --tail=-1 --max-log-requests 20
