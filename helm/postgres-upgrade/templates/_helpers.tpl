@@ -64,7 +64,8 @@ Create the name of the service account to use
 Settings of one database: databaseDefaults overridden by databases.<key>, with its lines of upgradeCsv, as YAML.
 Usage: include "postgres-upgrade.database" (dict "key" $dbKey "root" $) | fromYaml
 
-resourceName ends in a hash of these settings. Changing a database's settings therefore creates a new
+resourceName is db-<database>-plan-<hash> for a check-only run (planOnly), and db-<database>-upgrade-<hash>
+otherwise, so that a check's Jobs can be told from an upgrade's by name. It ends in a hash of these settings. Changing a database's settings therefore creates a new
 Job (a Job can't be changed in place), and a helm upgrade doesn't run the other databases' Jobs again.
 */}}
 {{- define "postgres-upgrade.database" -}}
@@ -88,7 +89,7 @@ Job (a Job can't be changed in place), and a helm upgrade doesn't run the other 
 {{- if .root.Values.planRun -}}
 {{- $_ := set $db "planRun" (toString .root.Values.planRun) -}}
 {{- end -}}
-{{- $_ := set $db "resourceName" (printf "db-%s-upgrade-%s" (.key | replace "_" "-") (toJson $db | sha256sum | trunc 8)) -}}
+{{- $_ := set $db "resourceName" (printf "db-%s-%s-%s" (.key | replace "_" "-") (ternary "plan" "upgrade" (eq (toString $db.planOnly) "true")) (toJson $db | sha256sum | trunc 8)) -}}
 {{- toYaml $db -}}
 {{- end }}
 

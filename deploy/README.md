@@ -90,7 +90,7 @@ Notes:
 * Once a DB's hops are done, remove its lines from `upgrade.csv`. Nothing checks the version a DB is at, and a hop that is run twice can damage it. See [Running hops again](../helm/postgres-upgrade/README.md#running-hops-again).
 * Secrets `postgres-postgresql` and `db-common-secrets` exist in the namespace the upgrade runs in: `postgres`, or the one given with `NS`.
 * Prepare `upgrade.csv` as described [below](#prepare-upgradecsv).
-* In `postgres-upgrade-values.yaml`, review the DB host, port and primary language.
+* In `postgres-upgrade-values.yaml`, review the DB host, port and primary language, and which DBs are enabled. A DB is upgraded only if it is `enabled: true` there **and** has lines in `upgrade.csv`; otherwise it is skipped without a message. See the [chart README](../helm/postgres-upgrade/README.md).
 * If an upgrade fails, refer to the [chart README](../helm/postgres-upgrade/README.md#if-an-upgrade-fails).
 #### Prepare upgrade.csv
 `upgrade.csv` lists the hops to run, one per line, as `<database>,<from>,<to>,<upgrade|rollback>`, oldest first. A rollback's lines are the upgrade's with the action changed, and are run from the last line up. The one here is for MOSIP 1.2.1.0 to 1.2.1.1 (13 hops), made with `list-hops.sh -o upgrade.csv -t 1.2.1.0 all -t 1.2.1.1` and tested as described in [the test README](../postgres-upgrade/test/README.md). Prepare your own with `list-hops.sh`. It runs on Linux, or on macOS with bash 4+, and needs `git` 2.25+, `curl` and access to GitHub.
@@ -169,12 +169,25 @@ To check a DB's scripts yourself, open `db_upgrade_scripts/<database>/sql` in it
 
 #### Install Upgrade
 ```
-./postgres-upgrade.sh
+./postgres-upgrade.sh [kubeconfig]
 ```
 It first checks `upgrade.csv`, without touching the DBs, and lists the hops. The DBs are upgraded (or rolled back) only if all the checks pass and you confirm.
+
+Set these, if needed, in front of the command:
+| Variable | What it sets | Default |
+|---|---|---|
+| `NS` | The namespace of Postgres and its Secrets. The upgrade runs in it. | `postgres` |
+| `CSV` | The file of hops to run | `upgrade.csv` |
+| `VALUES` | The values file | `postgres-upgrade-values.yaml` |
+
+For example, for a Postgres in the `postgres-upgrade` namespace, with the hops in `rollback.csv`:
+```
+NS=postgres-upgrade CSV=rollback.csv ./postgres-upgrade.sh
+```
+Without a kubeconfig, the current context of `kubectl` is used.
 #### Delete Upgrade
 ```
-helm delete postgres-upgrade postgres-upgrade-plan -n postgres
+helm delete postgres-upgrade postgres-upgrade-plan -n <namespace>
 ```
 ### Troubleshooting
 * If you face login issues even when the password entered is correct, it could be due to previous PVC, and PV.  Delete them, but exercise caution as this will delete all persistent data.
