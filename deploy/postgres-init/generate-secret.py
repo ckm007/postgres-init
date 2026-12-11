@@ -4,7 +4,9 @@
   postgres-postgresql.yaml   key postgres-password: the password of the Postgres superuser (or admin user)
   db-common-secrets.yaml     key db-dbuser-password: the password of the MOSIP DB users
 
-Usage: NS=postgres-test python3 postgres-init-generate-secret.py   (NS defaults to postgres)
+Usage: NS=postgres-test python3 generate-secret.py   (NS defaults to postgres)
+
+The files are written to the current folder.
 
 The postgres-init chart creates db-common-secrets itself, so apply db-common-secrets.yaml only where postgres-init
 isn't installed, for example to upgrade DBs that were created some other way.

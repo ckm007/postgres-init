@@ -33,7 +33,7 @@ docker run --rm \
   ```
 
 ### K8 cluster
-Use the [helm chart](../helm/postgres-upgrade) or the [deploy scripts](../deploy#db-upgrade).
+Use the [helm chart](../helm/postgres-upgrade) or the [deploy scripts](../deploy/postgres-upgrade).
 
 ## List the hops
 To list the hops from a version to the latest release, as lines for `upgrade.csv`:
@@ -44,7 +44,7 @@ To list the hops from a version to the latest release, as lines for `upgrade.csv
 ./list-hops.sh -t 1.2.1.0 all -t 1.2.1.1               # every DB, from MOSIP 1.2.1.0 to 1.2.1.1
 ./list-hops.sh -t 1.2.1.0 all -b release-1.2.2.x        # every DB, from MOSIP 1.2.1.0 to the versions on a mosip-infra branch
 ./list-hops.sh -b release-1.2.2.x all                  # every DB, from the versions on a mosip-infra branch to the latest
-./list-hops.sh -o ../deploy/upgrade.csv -t 1.2.1.0 all -t 1.2.1.1   # written to the file, only if no DB has an ERROR
+./list-hops.sh -o ../deploy/postgres-upgrade/upgrade.csv -t 1.2.1.0 all -t 1.2.1.1   # written to the file, only if no DB has an ERROR
 ```
 To list the rollback hops, add `-r` and give both versions, older first, as in `upgrade.csv` and the SQL file names (the other order works too). It rolls back from the newer one to the older one, and reads the scripts from the newer one's tag. The lines are the upgrade's, with `rollback` as the action:
 ```sh

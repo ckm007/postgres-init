@@ -1,0 +1,39 @@
+# Postgres init
+
+Creates the MOSIP DBs, their users and roles, with the [postgres-init chart](../../helm/postgres-init). Postgres must be running first: see [postgres](../postgres/README.md).
+
+| File | What it is |
+|---|---|
+| `postgres-init.sh` | Installs the chart, which runs one Job per DB |
+| `values.yaml` | Which DBs to create, and where |
+| `generate-secret.py` | Writes the Secrets that the charts read, see [below](#db-commons-secret-and-postgres-postgresql-secret-creation) |
+| `sql/` | `drop.sql` and `terminate_sessions.sql`: SQL to drop the DBs and roles, or end the sessions of a DB, by hand. **For development and testing only** |
+
+## Initialize DB
+* Review `values.yaml` for which DBs you would like to initialize.
+* Run init postgres helm chart to create necessary DB, users, roles etc:
+```sh
+./postgres-init.sh
+```
+Be aware of version of helm chart corresponding to mosip version.
+
+Set these, if needed, in front of the command: `NS` (the namespace of Postgres, default `postgres`) and `VALUES` (default: `values.yaml` in this folder).
+
+## Init a specific DB
+To initialized a specific db disable init of all others in `values.yaml` by settings `true` -> `false`.  Get db-user password with `get_pwd.sh`.  Provide the password in `values.yaml` and run `postgres-init.sh`.
+
+## DB Commons secret and postgres-postgresql secret creation
+`generate-secret.py` asks for two passwords, without showing them, and writes the Secrets that the charts read as YAML files, readable only by you:
+* `postgres-postgresql.yaml`: key `postgres-password`, the password of the Postgres superuser (or admin user).
+* `db-common-secrets.yaml`: key `db-dbuser-password`, the password of the MOSIP DB users.
+
+It needs Python 3. Run it, and apply the files, in the namespace that the other scripts use (`NS`, default `postgres`):
+```
+NS=postgres python3 generate-secret.py
+kubectl create ns postgres
+kubectl apply -f postgres-postgresql.yaml
+kubectl apply -f db-common-secrets.yaml   # only where postgres-init isn't installed, see below
+rm postgres-postgresql.yaml db-common-secrets.yaml
+```
+* `postgres-postgresql` is created by [`postgres-install.sh`](../postgres/README.md) when Postgres is installed in the cluster. Apply it yourself only for an [external Postgres](../postgres/README.md#using-an-external-postgres).
+* `db-common-secrets` is created by the `postgres-init` chart, from `dbUserPasswords.dbuserPassword` in `values.yaml`, or a random password. If you apply it first, installing `postgres-init` fails, as the Secret already exists. Apply it only to upgrade DBs that were created without this chart.

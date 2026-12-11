@@ -1,4 +1,4 @@
-## Values for deploy/postgres-upgrade.sh. Anything not set here comes from the chart's values.yaml.
+## Values for deploy/postgres-upgrade/postgres-upgrade.sh. Anything not set here comes from the chart's values.yaml.
 ##
 ## The hops to run are listed in upgrade.csv: a Job runs only for a database that is enabled below AND has lines in
 ## upgrade.csv. Set enabled: false to skip a database even if upgrade.csv lists it.

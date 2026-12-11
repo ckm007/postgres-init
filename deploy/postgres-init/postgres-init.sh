@@ -2,15 +2,17 @@
 # Script to initialize the DB. 
 ## Usage: ./postgres-init.sh [kubeconfig]
 ##   NS=postgres-test ./postgres-init.sh           the namespace of Postgres (default: postgres)
-##   VALUES=my-values.yaml ./postgres-init.sh      the values file (default: postgres-init-values.yaml)
+##   VALUES=my-values.yaml ./postgres-init.sh      the values file (default: values.yaml next to this script)
 
 if [ $# -ge 1 ] ; then
   export KUBECONFIG=$1
 fi
 
+here="$(cd "$(dirname "$0")" && pwd)"   # the default values file is next to this script, wherever it is run from
+
 function initialize_db() {
   NS="${NS:-postgres}"
-  VALUES="${VALUES:-postgres-init-values.yaml}"
+  VALUES="${VALUES:-$here/values.yaml}"
   CHART_VERSION=0.0.1-develop
   helm repo update
   while true; do

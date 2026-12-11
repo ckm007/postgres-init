@@ -2,17 +2,19 @@
 # Upgrades (or rolls back) the DBs listed in upgrade.csv.
 ## Usage: ./postgres-upgrade.sh [kubeconfig]
 ##   NS=postgres-test ./postgres-upgrade.sh          the namespace of Postgres and its Secrets (default: postgres)
-##   CSV=rollback.csv ./postgres-upgrade.sh          the file of hops to run (default: upgrade.csv)
-##   VALUES=my-values.yaml ./postgres-upgrade.sh     the values file (default: postgres-upgrade-values.yaml)
+##   CSV=rollback.csv ./postgres-upgrade.sh          the file of hops to run (default: upgrade.csv next to this script)
+##   VALUES=my-values.yaml ./postgres-upgrade.sh     the values file (default: values.yaml next to this script)
 
 if [ $# -ge 1 ] ; then
   export KUBECONFIG=$1
 fi
 
+here="$(cd "$(dirname "$0")" && pwd)"   # the default files are next to this script, wherever it is run from
+
 function upgrade_db() {
   NS="${NS:-postgres}"
-  CSV="${CSV:-upgrade.csv}"
-  VALUES="${VALUES:-postgres-upgrade-values.yaml}"
+  CSV="${CSV:-$here/upgrade.csv}"
+  VALUES="${VALUES:-$here/values.yaml}"
   [ -s "$CSV" ] || { echo "$CSV is missing or empty"; exit 1; }
   CHART_VERSION=0.0.1-develop
   helm repo add mosip https://mosip.github.io/mosip-helm

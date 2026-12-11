@@ -16,12 +16,12 @@ Runs one Job for each database listed in `upgrade.csv`, which fetches the databa
 * Make sure these Secrets exist in the namespace. Both names can be changed under `databaseDefaults`.
   * `postgres-postgresql`: superuser password
   * `db-common-secrets`: password for DB users, created by the `postgres-init` chart
-* List the hops in `upgrade.csv`, one per line, oldest first. For an upgrade, the first hop of each database must start at the version it is at now. For a rollback, use the same lines with `rollback` as the action: they are run from the last line up, and the last line must end at the version it is at now. See [upgrade.csv](../../deploy/upgrade.csv) for an example.
+* List the hops in `upgrade.csv`, one per line, oldest first. For an upgrade, the first hop of each database must start at the version it is at now. For a rollback, use the same lines with `rollback` as the action: they are run from the last line up, and the last line must end at the version it is at now. See [upgrade.csv](../../deploy/postgres-upgrade/upgrade.csv) for an example.
   ```
   mosip_keymgr,1.3.0,1.4.0,upgrade
   mosip_keymgr,1.4.0,1.4.1,upgrade
   ```
-* Prepare and check `upgrade.csv` with `list-hops.sh`, as described [here](../../deploy/README.md#prepare-upgradecsv).
+* Prepare and check `upgrade.csv` with `list-hops.sh`, as described [here](../../deploy/postgres-upgrade/README.md#prepare-upgradecsv).
 * The scripts are fetched from the repo set under `databases` in `values.yaml`, at the tag of the newest version in the database's hops (`v1.4.1` above). If there is no such tag, set `databases.<database>.branch`.
 * Add mosip helm repo
   ```
@@ -41,7 +41,7 @@ Runs one Job for each database listed in `upgrade.csv`, which fetches the databa
 ## Security and limits
 * The Jobs run as user 1001, not root, with all capabilities dropped, the `RuntimeDefault` seccomp profile and a read-only root filesystem. The scripts are cloned into `/tmp`, an `emptyDir`. No ServiceAccount token is mounted, as the Jobs don't use the Kubernetes API.
 * Passwords come only from the Secrets.
-* `activeDeadlineSeconds` stops a Job that runs longer than that, so that it doesn't keep running after Helm stops waiting. `deploy/postgres-upgrade.sh` sets it to match Helm's `--timeout`. It is unset by default. Stopping the Job ends `psql`, but **Postgres may go on running the statement it was in, and keep its locks**, until it notices the client is gone. Before running the database again, check that nothing of the Job is still running on it, and cancel it if needed:
+* `activeDeadlineSeconds` stops a Job that runs longer than that, so that it doesn't keep running after Helm stops waiting. `deploy/postgres-upgrade/postgres-upgrade.sh` sets it to match Helm's `--timeout`. It is unset by default. Stopping the Job ends `psql`, but **Postgres may go on running the statement it was in, and keep its locks**, until it notices the client is gone. Before running the database again, check that nothing of the Job is still running on it, and cancel it if needed:
   ```
   SELECT pid, state, now() - query_start AS running_for, left(query, 80) FROM pg_stat_activity WHERE datname = '<database>';
   SELECT pg_cancel_backend(<pid>);

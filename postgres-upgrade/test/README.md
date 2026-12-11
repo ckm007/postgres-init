@@ -6,7 +6,7 @@ Tests the `postgres-upgrade` Docker image on your machine, with no Kubernetes. T
 3. roll them back;
 4. delete everything.
 
-The upgrade from MOSIP 1.2.1.0 to 1.2.1.1 has been tested this way: [`deploy/upgrade.csv`](../../deploy/upgrade.csv) is the file it used.
+The upgrade from MOSIP 1.2.1.0 to 1.2.1.1 has been tested this way: [`deploy/postgres-upgrade/upgrade.csv`](../../deploy/postgres-upgrade/upgrade.csv) is the file it used.
 
 | Script | What it does |
 |---|---|
