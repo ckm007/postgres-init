@@ -64,9 +64,11 @@ Create the name of the service account to use
 Settings of one database: databaseDefaults overridden by databases.<key>, with its lines of upgradeCsv, as YAML.
 Usage: include "postgres-upgrade.database" (dict "key" $dbKey "root" $) | fromYaml
 
-resourceName is db-<database>-plan-<hash> for a check-only run (planOnly), and db-<database>-upgrade-<hash>
-otherwise, so that a check's Jobs can be told from an upgrade's by name. It ends in a hash of these settings. Changing a database's settings therefore creates a new
-Job (a Job can't be changed in place), and a helm upgrade doesn't run the other databases' Jobs again.
+resourceName is db-<database>-<kind>-<hash>, so that the Jobs can be told apart by name. <kind> is plan for a
+check-only run (planOnly), and otherwise the action of the database's lines in upgradeCsv: upgrade or rollback. (A
+database's lines all have the same action; the Job fails before touching the database if they don't.)
+It ends in a hash of these settings. Changing a database's settings therefore creates a new Job (a Job can't be
+changed in place), and a helm upgrade doesn't run the other databases' Jobs again.
 */}}
 {{- define "postgres-upgrade.database" -}}
 {{- $db := mustMergeOverwrite (deepCopy .root.Values.databaseDefaults) (deepCopy (index .root.Values.databases .key)) -}}
@@ -89,7 +91,13 @@ Job (a Job can't be changed in place), and a helm upgrade doesn't run the other 
 {{- if .root.Values.planRun -}}
 {{- $_ := set $db "planRun" (toString .root.Values.planRun) -}}
 {{- end -}}
-{{- $_ := set $db "resourceName" (printf "db-%s-%s-%s" (.key | replace "_" "-") (ternary "plan" "upgrade" (eq (toString $db.planOnly) "true")) (toJson $db | sha256sum | trunc 8)) -}}
+{{- $kind := "upgrade" -}}
+{{- if eq (toString $db.planOnly) "true" -}}
+{{- $kind = "plan" -}}
+{{- else if and $lines (eq (last (splitList "," (first $lines))) "rollback") -}}
+{{- $kind = "rollback" -}}
+{{- end -}}
+{{- $_ := set $db "resourceName" (printf "db-%s-%s-%s" (.key | replace "_" "-") $kind (toJson $db | sha256sum | trunc 8)) -}}
 {{- toYaml $db -}}
 {{- end }}
 
