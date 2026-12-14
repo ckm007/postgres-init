@@ -15,3 +15,4 @@ The scripts can be run from any folder: their default values files are the ones 
 ```sh
 NS=postgres ./postgres-init/postgres-init.sh
 ```
+The MOSIP services read the DB Secrets and the `postgres-setup-config` ConfigMap from the `postgres` namespace, through the copy scripts in [mosip-infra](https://github.com/mosip/mosip-infra/tree/develop/deployment/v3). Use another `NS` only for a Postgres of its own, such as one to test an upgrade.
