@@ -17,8 +17,8 @@
 ##             ./list-hops.sh -r -t 1.2.0.2 mosip_kernel -t 1.3.1
 ##
 ## With all, every database, the tags and branches are of mosip-infra: releases of the MOSIP platform. The version of
-## each database is read from init_values.yaml there. Without a to release, each database goes to the latest release
-## of its repo. The scripts are read from the tag of each to version.
+## each database is read from the postgres-init values there. Without a to release, each database goes to the latest
+## release of its repo. The scripts are read from the tag of each to version.
 ##   Examples: ./list-hops.sh -t 1.2.0.1 all -t 1.2.1.1
 ##             ./list-hops.sh -t 1.2.1.0 all -b release-1.2.2.x
 ##             ./list-hops.sh -r -t 1.2.0.1 all -t 1.2.1.1
@@ -26,8 +26,8 @@
 ## Options:  -r          rollback: from the newer version back to the older one. Both are needed.
 ##           -o <file>   write the lines to the file (upgrade.csv), if no database has an ERROR
 #
-# Each database has its own versions: in MOSIP 1.2.1.0, most are at 1.3.0. For "all", they are looked up in
-# init_values.yaml of the MOSIP release in mosip-infra, which doesn't know of any modular releases taken since.
+# Each database has its own versions: in MOSIP 1.2.1.0, most are at 1.3.0. For "all", they are looked up in the
+# postgres-init values of the MOSIP release in mosip-infra, which don't know of any modular releases taken since.
 #
 # It marks a database CHECK where a developer may have missed a script: an upgrade hop without a rollback script, no
 # hop to the latest release, or a hop that skips a release of the repo which has scripts of its own. A hop missing on
@@ -105,11 +105,17 @@ download() {
 }
 
 # get_release <release> <file>: writes "<database> <version>" for each database in a release of the MOSIP platform.
-# The release is a tag (v1.2.1.0) or branch of mosip-infra.
+# The release is a tag (v1.2.1.0) or branch of mosip-infra. Its postgres-init values are in
+# deployment/v3/external/postgres/postgres-init/values.yaml, or in init_values.yaml next to that folder in releases
+# from before the postgres folder was split (up to v1.2.1.1). Both have the same format.
 get_release() {
-  local ref="$1"
-  download "https://raw.githubusercontent.com/mosip/mosip-infra/$ref/deployment/v3/external/postgres/init_values.yaml" \
-    "$work/values.yaml" || {
+  local ref="$1" path found=false
+  for path in postgres-init/values.yaml init_values.yaml; do
+    download "https://raw.githubusercontent.com/mosip/mosip-infra/$ref/deployment/v3/external/postgres/$path" \
+      "$work/values.yaml" 2> "$work/get_release.log" && { found=true; break; }
+  done
+  $found || {
+    cat "$work/get_release.log" >&2
     echo "ERROR: could not get the database versions of MOSIP $1. Releases: $(git ls-remote --refs https://github.com/mosip/mosip-infra 'v1.2.*' 'release-1.2.*' |
       sed -nE 's#.*refs/(tags/v|heads/)([0-9.]+|release-.*)$#\2#p' | sort -V | paste -sd' ' -)" >&2
     exit 1
